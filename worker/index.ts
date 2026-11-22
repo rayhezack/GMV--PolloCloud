@@ -3059,7 +3059,7 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
     const date = shiftDate(day,-1);
     const ads = [...new Set([...Array.from({length:7},(_,i)=>shiftDate(date,-i)),...[14,30,60,90,180].map(i=>shiftDate(date,-i))])];
     const creation = [...new Set([...Array.from({length:4},(_,i)=>shiftDate(date,-i)),shiftDate(date,-7),shiftDate(date,-30)])];
-    const fresh: RefreshBatch = {day,tasks:['facts:'+LIGHT_SYNC_DATASETS.join(','),'actions',...(['pay_type','chain'].map(d=>'facts:'+d)),...ads.filter(d=>d!==date).map(d=>'ads:'+d),...creation.filter(d=>d!==date).map(d=>'creation:'+d)],cursor:0,status:'running'};
+    const fresh: RefreshBatch = {day,tasks:['facts:'+LIGHT_SYNC_DATASETS.join(','),'actions',...(['pay_type','chain','creative'].map(d=>'facts:'+d)),...ads.filter(d=>d!==date).map(d=>'ads:'+d),...creation.filter(d=>d!==date).map(d=>'creation:'+d)],cursor:0,status:'running'};
     // A delayed previous day must not make us miss today's 09:20 start. Manual
     // retries resume the failed cursor; already successful work is not restarted.
     await env.DB.prepare(`INSERT INTO daily_refresh_batches(day,payload,updated_at) VALUES(?,?,?)
