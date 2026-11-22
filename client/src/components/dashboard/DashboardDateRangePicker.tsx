@@ -21,13 +21,14 @@ type Props = {
 };
 
 export default function DashboardDateRangePicker({ selectedRange, onRangeChange, availableRange = LOCAL_DATA_WINDOW, ariaLabel = '趋势日期', isDisabled = false, onValidityChange }: Props) {
-  const minDate = availableRange?.startDate ?? '2026-01-01';
-  const maxDate = availableRange?.endDate ?? today(getLocalTimeZone()).subtract({ days: 1 }).toString();
+  const isIsoDate = (value: unknown): value is string => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/u.test(value);
+  const minDate = isIsoDate(availableRange?.startDate) ? availableRange.startDate : '2026-01-01';
+  const maxDate = isIsoDate(availableRange?.endDate) ? availableRange.endDate : today(getLocalTimeZone()).subtract({ days: 1 }).toString();
   const minimum = useMemo(() => parseDate(minDate), [minDate]);
   const maximum = useMemo(() => parseDate(maxDate), [maxDate]);
   const selected = useMemo(() => {
     // A stale URL must not put the picker outside the available data window.
-    const clamp = (date: string) => parseDate(date < minDate ? minDate : date > maxDate ? maxDate : date);
+    const clamp = (date: string) => parseDate(!isIsoDate(date) ? minDate : date < minDate ? minDate : date > maxDate ? maxDate : date);
     const start = clamp(selectedRange.startDate);
     const end = clamp(selectedRange.endDate);
     return start.compare(end) <= 0 ? { start, end } : { start: end, end: start };

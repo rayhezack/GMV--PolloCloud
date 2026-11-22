@@ -2668,7 +2668,10 @@ function DriverTable({
   comparison: DashboardAttributionsResponse['comparison'];
   outcomeType: PaymentChainType;
 }) {
-  if (drivers.length === 0) {
+  const visibleDrivers = drivers.filter((driver) => outcomeType === 'renewal'
+    ? ['expireUserCnt', 'renewalRate', 'renewalAov'].includes(driver.metricKey)
+    : ['activeUv', 'exposeRate', 'submitRate', 'payRate', 'aov', 'subExposeRate', 'subSubmitRate', 'chainPaySuccessRate', 'chainArppu'].includes(driver.metricKey));
+  if (visibleDrivers.length === 0) {
     return (
       <EmptyBlock
         title="暂无链路拆解"
@@ -2697,7 +2700,7 @@ function DriverTable({
             </tr>
           </thead>
           <tbody>
-            {drivers.map((driver) => {
+            {visibleDrivers.map((driver) => {
               const positive = driver.change >= 0;
               return (
                 <tr key={`${driver.tier}-${driver.userTag}-${driver.metricKey}`}>
@@ -3875,11 +3878,11 @@ const DashboardPage = () => {
                       isRenewalTrendMetric(value) ? [] : ['planTier'],
                     )}
                     trendCountryTier={trendCountryTier}
-                    onTrendCountryTierChange={value => updateSearchParam('trendCountryTier', value === 'all' ? '' : value)}
+                    onTrendCountryTierChange={value => updateSearchParam('trendCountryTier', value === 'all' || trendCountryTier === value ? '' : value)}
                     trendUserTag={trendUserTag}
-                    onTrendUserTagChange={(value) => updateSearchParam('trendUserTag', value === 'all' ? '' : value)}
+                    onTrendUserTagChange={(value) => updateSearchParam('trendUserTag', value === 'all' || trendUserTag === value ? '' : value)}
                     planTier={planTier}
-                    onPlanTierChange={(value) => updateSearchParam('planTier', value === 'all' ? '' : value)}
+                    onPlanTierChange={(value) => updateSearchParam('planTier', value === 'all' || planTier === value ? '' : value)}
                   />}
                   granularity={granularity}
                   onGranularityChange={(value) => updateSearchParam('granularity', value)}
@@ -3954,7 +3957,7 @@ const DashboardPage = () => {
                             if (event.key === 'Tab') setChainPlanTierOpen(false);
                           }}>
                           {PLAN_TIER_OPTIONS.map((option) => (
-                            <button key={option.value} type="button" role="menuitemradio" aria-checked={planTier === option.value} onClick={() => { updateSearchParam('planTier', option.value === 'all' ? '' : option.value); setChainPlanTierOpen(false); chainPlanTierRef.current?.querySelector<HTMLButtonElement>('.chain-plan-tier-trigger')?.focus(); }}>
+                            <button key={option.value} type="button" role="menuitemradio" aria-checked={planTier === option.value} onClick={() => { updateSearchParam('planTier', option.value === 'all' || planTier === option.value ? '' : option.value); setChainPlanTierOpen(false); chainPlanTierRef.current?.querySelector<HTMLButtonElement>('.chain-plan-tier-trigger')?.focus(); }}>
                               <span>{option.label}</span>
                               {planTier === option.value && <Check size={13} aria-hidden="true" />}
                             </button>
@@ -3986,9 +3989,9 @@ const DashboardPage = () => {
                     platform={platform}
                     deviceType={effectiveDeviceType}
                     refreshToken={refreshToken}
-                    onReset={() => updateSearchParams({ creationTier: 'all' }, ['userTag'])}
-                    onTierChange={(key) => updateSearchParams({ creationTier: key === activeCreationTier ? 'all' : key })}
-                    onLifecycleChange={(key) => updateSearchParam('userTag', key === 'NEW' ? '新用户' : key === 'OLD' ? '老用户' : '')}
+                    onReset={() => updateSearchParams({}, ['creationTier', 'userTag'])}
+                    onTierChange={(key) => updateSearchParams({ creationTier: key === activeCreationTier || key === 'all' ? undefined : key })}
+                    onLifecycleChange={(key) => updateSearchParam('userTag', key === 'NEW' ? (activeChainUserTag === '新用户' ? '' : '新用户') : key === 'OLD' ? (activeChainUserTag === '老用户' ? '' : '老用户') : '')}
                     onAds={() => { const next = new URLSearchParams(searchParams); next.set('tab', 'ads'); setSearchParams(next); }}
                   />
                 ) : (

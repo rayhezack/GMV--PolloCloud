@@ -39,6 +39,8 @@ type GrowthTrendsChartProps = Omit<React.ComponentProps<"div">, "children"> & {
   bars?: number
   /** The headline compares a month with the average of this many months before it. */
   compareMonths?: number
+  /** Compare with the point at this fixed offset (for example 7 days ago). */
+  compareOffset?: number
   /** The month the panels read (an index into `months`), or null for the latest month without a highlight. */
   index?: number | null
   defaultIndex?: number | null
@@ -183,6 +185,7 @@ type PanelProps = {
   /** Whether this panel shows the tooltip (it is hovered or focused). */
   tip: boolean
   compareMonths: number
+  compareOffset?: number
   thisMonthLabel: string
   formatCompare: (months: number) => string
   money: (value: number) => string
@@ -204,6 +207,7 @@ function Panel({
   active,
   tip,
   compareMonths,
+  compareOffset,
   thisMonthLabel,
   formatCompare,
   money,
@@ -226,11 +230,15 @@ function Panel({
   // The month the figures read: its amount, its change on the month before and the average of the months before it.
   const month = active ?? last
   const value = values[month] ?? 0
-  const before = Math.min(Math.max(0, Math.round(compareMonths)), month)
-  const previous = values.slice(month - before, month).filter(Number.isFinite)
+  const offset = compareOffset == null ? null : Math.max(1, Math.round(compareOffset))
+  const before = offset == null ? Math.min(Math.max(0, Math.round(compareMonths)), month) : (month >= offset ? 1 : 0)
+  const previous = offset == null
+    ? values.slice(month - before, month).filter(Number.isFinite)
+    : (month >= offset && Number.isFinite(values[month - offset]) ? [values[month - offset]] : [])
   const base = previous.length ? previous.reduce((sum, v) => sum + v, 0) / previous.length : 0
   const headline = before > 0 && previous.length === before && Number.isFinite(value) && base !== 0 ? ((value - base) / Math.abs(base)) * 100 : null
-  const change = month > 0 && Number.isFinite(value) && Number.isFinite(values[month - 1]) ? value - values[month - 1] : null
+  const comparisonIndex = offset == null ? month - 1 : month - offset
+  const change = comparisonIndex >= 0 && Number.isFinite(value) && Number.isFinite(values[comparisonIndex]) ? value - values[comparisonIndex] : null
   const down = (change ?? 0) < 0
   const caption = month === last ? thisMonthLabel : (names[month] ?? "")
   const tone = colors[color]
@@ -472,6 +480,7 @@ function GrowthTrendsChart({
   metrics = sampleGrowthTrendsMetrics,
   bars = 10,
   compareMonths = 6,
+  compareOffset,
   index: indexProp,
   defaultIndex = null,
   onIndexChange,
@@ -600,6 +609,7 @@ function GrowthTrendsChart({
           active={active}
           tip={tipPanel === p}
           compareMonths={compareMonths}
+          compareOffset={compareOffset}
           thisMonthLabel={thisMonthLabel}
           formatCompare={formatCompare}
           money={value => formatValue ? formatValue(value,metric) : money(value)}

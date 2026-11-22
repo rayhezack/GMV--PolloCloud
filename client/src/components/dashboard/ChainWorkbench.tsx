@@ -20,7 +20,7 @@ const tierNames: Record<string, string> = { create_cnt_30d_0: '近30日未创作
 const lifecycleNames: Record<string, string> = { NEW: '注册新用户', OLD: '注册老用户', UNKNOWN: '未知' };
 const metricFormat = (key: string, value: number) => key.endsWith('Rate') ? pct(value) : key === 'aov' ? `$${value.toFixed(2)}` : count(value);
 const changeFormat = (key: string, n: number) => key.endsWith('Rate') ? `${n >= 0 ? '+' : '−'}${(Math.abs(n) * 100).toFixed(2)}pp` : signed(n, v => metricFormat(key, v));
-type Diagnosis = 'traffic' | 'conversion' | 'exposure';
+type Diagnosis = 'traffic' | 'conversion' | 'exposure' | 'aov';
 type Detail = 'country' | 'PAYMENT_CHANNEL' | 'EXPOSE_TYPE' | 'EXPOSE_REASON';
 const exposureName = (key: string) => ({ insufficient_credits: '积分不足', insufficient_permission: '权限不足', product_design: '产品设计触发', active: '主动打开', passive: '被动触发', unknown: '未记录', '未知': '未记录', '__MULTI__': '多种触发（去重归类）' }[key] ?? key);
 const channelName = (key: string) => ({ stripe: 'Stripe', payinsider: 'PayInsider', paypal: 'PayPal', '未知': '未记录渠道', unknown: '未记录渠道' }[key.toLowerCase()] ?? key);
@@ -86,11 +86,29 @@ function ExposureDiagnosis({ rows, parent, label, rateChange }: { rows: ChainFun
   </>;
 }
 
+function AovDiagnosis({ rows, parent }: { rows: ChainFunnelGroup[]; parent: ChainFunnelGroup }) {
+  const totalBaseline = parent.baseline.aov;
+  const totalCurrent = parent.current.aov;
+  const groups = rows.map(row => ({
+    ...row,
+    baselineAov: row.baseline.aov,
+    currentAov: row.current.aov,
+    payChange: row.current.payUv - row.baseline.payUv,
+  })).sort((a, b) => Math.abs(b.currentAov - b.baselineAov) - Math.abs(a.currentAov - a.baselineAov));
+  return <>
+    <p className="cw-conclusion cw-core-conclusion"><strong>整体客单价{totalCurrent >= totalBaseline ? '上升' : '下降'} {pct(Math.abs(totalBaseline) > 0 ? Math.abs(totalCurrent / totalBaseline - 1) : 0)}，按国家层级展示各层支付用户与客单价变化。</strong></p>
+    <div className="cw-scroll"><table className="cw-table"><thead><tr><th>国家分层</th><th>基准客单价</th><th>分析客单价</th><th>客单价变化</th><th>基准支付 UV</th><th>分析支付 UV</th></tr></thead><tbody>{groups.map(group => <tr key={group.key}>
+      <th>{group.label}</th><td>{money(group.baselineAov)}</td><td>{money(group.currentAov)}</td><td className={tone(group.currentAov - group.baselineAov)}>{signed(group.currentAov - group.baselineAov, money)}</td><td>{count(group.baseline.payUv)}</td><td>{count(group.current.payUv)}</td>
+    </tr>)}</tbody></table></div>
+    <p className="cw-data-note cw-method-note">客单价 = GMV ÷ 完成支付 UV；国家层级用于定位变化集中在哪些支付人群，不能把分层变化直接解释为业务原因。</p>
+  </>;
+}
+
 function GmvRow({ row, label, selected, onSelect, denominator, child = false, total = false }: { row: ChainFunnelGroup; label: string; selected: boolean; onSelect: () => void; denominator: number; child?: boolean; total?: boolean }) {
   const contribution = netChangeShare(row.gmvChange, denominator);
   return <tr className={`${selected ? 'cw-selected' : ''}${child ? ' cw-child' : ''}${total ? ' cw-total' : ''}`}><th scope="row"><button type="button" onClick={onSelect} aria-pressed={selected} className={total ? undefined : "cw-drill-trigger"}>{label}{!total&&<ChevronRight aria-hidden="true" size={14} className={selected ? "is-expanded" : undefined}/>}</button></th><td>{money(row.baseline.gmvUsd)}</td><td>{money(row.current.gmvUsd)}</td><td className={tone(row.gmvChange)}>{signed(row.gmvChange, money)}</td><td className={tone(row.gmvChange)}>{deltaPct(row.current.gmvUsd, row.baseline.gmvUsd)}</td><td className={tone(contribution)}>{contribution == null ? '—' : signed(contribution, pct)}</td></tr>;
 }
-export function ChainWorkbench({ data, selectedTier, selectedLifecycle, platform, deviceType, refreshToken, onTierChange, onLifecycleChange, onReset, onAds }: {
+export function ChainWorkbench({ data: weeklyData, selectedTier, selectedLifecycle, platform, deviceType, refreshToken, onTierChange, onLifecycleChange, onReset, onAds }: {
   data: ChainFunnelResponse; selectedTier: string; selectedLifecycle: string; platform: DashboardPlatform; deviceType?: 'ios' | 'android'; refreshToken: number;
   onTierChange: (key: string) => void; onLifecycleChange: (key: string) => void; onReset: () => void; onAds: () => void;
 }) {
@@ -100,6 +118,30 @@ export function ChainWorkbench({ data, selectedTier, selectedLifecycle, platform
   const diagnosisId = useId();
   const [detail, setDetail] = useState<Detail>('country');
   const [drillError, setDrillError] = useState(false);
+  const [comparisonMode, setComparisonMode] = useState<'week' | 'day'>('week');
+  const [dailyData, setDailyData] = useState<ChainFunnelResponse | null>(null);
+  const dailyAnalysis = weeklyData.comparisonDates?.analysis?.at(-1) ?? weeklyData.comparison?.analysisPeriod;
+  const dailyBaseline = dailyAnalysis ? new Date(Date.parse(`${dailyAnalysis}T00:00:00Z`) - 7 * 86400000).toISOString().slice(0, 10) : undefined;
+  useEffect(() => {
+    if (comparisonMode !== 'day' || !weeklyData.comparison || !dailyAnalysis || !dailyBaseline) return;
+    let cancelled = false;
+    const startDate = [dailyBaseline, dailyAnalysis].sort()[0];
+    const endDate = [dailyBaseline, dailyAnalysis].sort()[1];
+    getChainFunnel({
+      platform,
+      deviceType,
+      startDate,
+      endDate,
+      baselinePeriod: weeklyData.comparison.baselinePeriod,
+      analysisPeriod: weeklyData.comparison.analysisPeriod,
+      comparisonMode: 'day',
+      baselineDate: dailyBaseline,
+      analysisDate: dailyAnalysis,
+      cacheBust: refreshToken || undefined,
+    }).then(result => { if (!cancelled) setDailyData(result); }).catch(() => { if (!cancelled) setDailyData(null); });
+    return () => { cancelled = true; };
+  }, [comparisonMode, dailyAnalysis, dailyBaseline, deviceType, platform, refreshToken, weeklyData]);
+  const data = comparisonMode === 'day' ? (dailyData ?? weeklyData) : weeklyData;
   const comparisonDays = [...(data.comparisonDates?.baseline ?? []), ...(data.comparisonDates?.analysis ?? [])].sort();
   const comparisonStart = LOCAL_DATA_WINDOW?.startDate ?? comparisonDays[0] ?? data.comparison?.baselinePeriod;
   const comparisonEnd = LOCAL_DATA_WINDOW?.endDate ?? comparisonDays.at(-1) ?? data.comparison?.analysisPeriod;
@@ -111,20 +153,20 @@ export function ChainWorkbench({ data, selectedTier, selectedLifecycle, platform
     if (isAll || !data.comparison) return;
     let cancelled = false;
     const { baselinePeriod, analysisPeriod } = data.comparison;
-    getChainFunnel({ platform, deviceType, baselinePeriod, analysisPeriod, startDate: comparisonStart ?? baselinePeriod, endDate: comparisonEnd ?? analysisPeriod, creationTier: selectedTier, userLifecycle: selectedLifecycle, cacheBust: refreshToken || undefined }).then(result => {
+    getChainFunnel({ platform, deviceType, baselinePeriod, analysisPeriod, startDate: comparisonMode === 'day' ? baselinePeriod : (comparisonStart ?? baselinePeriod), endDate: comparisonMode === 'day' ? analysisPeriod : (comparisonEnd ?? analysisPeriod), comparisonMode, baselineDate: comparisonMode === 'day' ? baselinePeriod : undefined, analysisDate: comparisonMode === 'day' ? analysisPeriod : undefined, creationTier: selectedTier, userLifecycle: selectedLifecycle, cacheBust: refreshToken || undefined }).then(result => {
       if (!cancelled) { setScoped({ key: scopeKey, data: result }); setDrillError(!result.ready); }
     }).catch(() => { if (!cancelled) setDrillError(true); });
     return () => { cancelled = true; };
-  }, [scopeKey, data, isAll, platform, deviceType, selectedTier, selectedLifecycle, refreshToken]);
+  }, [scopeKey, data, isAll, platform, deviceType, selectedTier, selectedLifecycle, refreshToken, comparisonMode]);
   const [branch, setBranch] = useState<{ key: string; data: ChainFunnelResponse } | null>(null);
   const branchValue = dimension === 'tier' ? selectedTier : selectedLifecycle;
   const branchKey = `${dimension}|${branchValue}|${scopeKey}`;
   useEffect(() => {
     if (branchValue === 'all' || !data.comparison) return;
     let cancelled = false;
-    getChainFunnel({ platform, deviceType, ...data.comparison, startDate: comparisonStart ?? data.comparison.baselinePeriod, endDate: comparisonEnd ?? data.comparison.analysisPeriod, creationTier: dimension === 'tier' ? selectedTier : 'all', userLifecycle: dimension === 'lifecycle' ? selectedLifecycle : 'all', cacheBust: refreshToken || undefined }).then(result => { if (!cancelled) setBranch({ key: branchKey, data: result }); }).catch(() => { if (!cancelled) setBranch(null); });
+    getChainFunnel({ platform, deviceType, ...data.comparison, startDate: comparisonMode === 'day' ? data.comparison.baselinePeriod : (comparisonStart ?? data.comparison.baselinePeriod), endDate: comparisonMode === 'day' ? data.comparison.analysisPeriod : (comparisonEnd ?? data.comparison.analysisPeriod), comparisonMode, baselineDate: comparisonMode === 'day' ? data.comparison.baselinePeriod : undefined, analysisDate: comparisonMode === 'day' ? data.comparison.analysisPeriod : undefined, creationTier: dimension === 'tier' ? selectedTier : 'all', userLifecycle: dimension === 'lifecycle' ? selectedLifecycle : 'all', cacheBust: refreshToken || undefined }).then(result => { if (!cancelled) setBranch({ key: branchKey, data: result }); }).catch(() => { if (!cancelled) setBranch(null); });
     return () => { cancelled = true; };
-  }, [branchKey]);
+  }, [branchKey, comparisonMode]);
   const tierOrder = Object.keys(tierNames);
   const lifecycleOrder = Object.keys(lifecycleNames);
   const ordered = (groups: ChainFunnelGroup[], order: string[]) => [...groups].sort((a,b) => {
@@ -159,12 +201,13 @@ export function ChainWorkbench({ data, selectedTier, selectedLifecycle, platform
     { key: 'traffic' as const, title: '国家活跃人数', metric: 'activeUv' },
     { key: 'exposure' as const, title: '付费墙曝光', metric: 'exposeRate' },
     { key: 'conversion' as const, title: '支付转化', metric: 'payRate' },
+    { key: 'aov' as const, title: '客单价', metric: 'aov' },
   ];
   const dates=data.comparisonDates;
   const range=(values:string[])=>`${values[0].slice(5).replace('-','/')}–${values.at(-1)!.slice(5).replace('-','/')}`;
   const chosenTitle = [selectedTier !== 'all' ? tierNames[selectedTier] ?? selectedTier : '全部创作分层', selectedLifecycle !== 'all' ? lifecycleNames[selectedLifecycle] ?? selectedLifecycle : '全部用户'].join(' · ');
   return <div className="cw-workbench">
-    <section><header className="cw-heading"><h2>GMV 分层</h2><IconBar label="GMV 分层维度" value={dimension} onChange={setDimension} items={[{value:'tier',label:'创作分层'},{value:'lifecycle',label:'注册新老'}]}/></header>
+    <section><header className="cw-heading"><h2>GMV 分层</h2><div className="cw-heading-controls"><IconBar label="对比周期" value={comparisonMode} onChange={value=>{setComparisonMode(value as 'week'|'day');setDiagnosis(null);setScoped(null);setBranch(null);}} items={[{value:'week',label:'周对比'},{value:'day',label:'单日对比'}]}/><IconBar label="GMV 分层维度" value={dimension} onChange={setDimension} items={[{value:'tier',label:'创作分层'},{value:'lifecycle',label:'注册新老'}]}/></div></header>
       <div className="cw-scroll"><table className="cw-table"><thead><tr><th>{dimension === 'tier' ? '创作分层' : '注册新老'}</th><th>基准周日均 GMV</th><th>分析周日均 GMV</th><th>日均增量</th><th>周环比</th><th><ContributionHeading method="dimension" /></th></tr></thead><tbody>
         {data.totals && <GmvRow row={data.totals} denominator={rootDelta} total label="合计" selected={isAll} onSelect={onReset} />}
         </tbody>{rows.map(row => <tbody key={row.key} className="cw-branch"><GmvRow row={row} denominator={rootDelta} label={dimension === 'tier' ? tierNames[row.key] ?? row.label : lifecycleNames[row.key] ?? row.label} selected={row.key === branchValue} onSelect={() => dimension === 'tier' ? onTierChange(row.key) : onLifecycleChange(row.key === selectedLifecycle ? 'all' : row.key)} />{row.key === branchValue && children.map(child => <GmvRow key={child.key} child row={child} denominator={row.gmvChange} label={dimension === 'tier' ? lifecycleNames[child.key] ?? child.label : tierNames[child.key] ?? child.label} selected={dimension === 'tier' ? child.key === selectedLifecycle : child.key === selectedTier} onSelect={() => dimension === 'tier' ? onLifecycleChange(child.key === selectedLifecycle ? 'all' : child.key) : onTierChange(child.key)} />)}</tbody>)}
@@ -185,13 +228,13 @@ export function ChainWorkbench({ data, selectedTier, selectedLifecycle, platform
           <span className="cw-card-action">{expanded ? '点击收起诊断' : '点击展开诊断'}</span>
         </button>;
       })}</div>
-      {diagnosis && <div className="cw-detail" id={`${diagnosisId}-panel`} role="region" aria-labelledby={`${diagnosisId}-${diagnosis}`}>
-        <header className="cw-heading"><h3>{diagnosis === 'traffic' ? '国家活跃人数变化' : diagnosis === 'conversion' ? '提交支付率诊断' : isExposureCount ? '曝光 UV 变化' : '付费墙曝光率诊断'}</h3><div className="cw-detail-controls">{diagnosis !== 'traffic' && <Picker label="诊断维度" value={detail} onChange={v => setDetail(v as Detail)} items={(diagnosis === 'conversion' ? [['country', '国家'], ['PAYMENT_CHANNEL', '支付渠道']] : [['EXPOSE_REASON', '曝光原因'], ['EXPOSE_TYPE', '曝光类型'], ['country', '国家']]).map(([value, label]) => ({ value, label }))} />}<button type="button" className="cw-collapse" onClick={() => setDiagnosis(null)}>收起诊断</button></div></header>
+        {diagnosis && <div className="cw-detail" id={`${diagnosisId}-panel`} role="region" aria-labelledby={`${diagnosisId}-${diagnosis}`}>
+        <header className="cw-heading"><h3>{diagnosis === 'traffic' ? '国家活跃人数变化' : diagnosis === 'conversion' ? '提交支付率诊断' : diagnosis === 'aov' ? '客单价 · 国家分层' : isExposureCount ? '曝光 UV 变化' : '付费墙曝光率诊断'}</h3><div className="cw-detail-controls">{diagnosis !== 'traffic' && diagnosis !== 'aov' && <Picker label="诊断维度" value={detail} onChange={v => setDetail(v as Detail)} items={(diagnosis === 'conversion' ? [['country', '国家'], ['PAYMENT_CHANNEL', '支付渠道']] : [['EXPOSE_REASON', '曝光原因'], ['EXPOSE_TYPE', '曝光类型'], ['country', '国家']]).map(([value, label]) => ({ value, label }))} />}<button type="button" className="cw-collapse" onClick={() => setDiagnosis(null)}>收起诊断</button></div></header>
         {diagnosis === 'traffic' ? <>
           <p className="cw-conclusion"><strong>{trafficConclusion}</strong></p>
           <div className="cw-traffic-summary">{[{ title: '主要驱动', row: changes.net < 0 ? changes.drags[0] : changes.lifts[0] }, { title: '反向抵消', row: changes.net < 0 ? changes.lifts[0] : changes.drags[0] }].map(item => <article key={item.title}><span>{item.title}</span><strong className={tone(item.row?.change ?? null)}>{item.row ? `${item.row.label} ${signed(item.row.change, count)} 人/天` : '无'}</strong></article>)}</div>
           <p className="cw-data-note">这是日均活跃人数下降或增长，不能仅凭 DAU 断言渠道流量占比变差；需结合各渠道人数、占比及转化继续核验。</p>
-        </> : isExposureCount && totalMetrics ? <ExposureDiagnosis rows={details} parent={totalMetrics} label={detail === 'EXPOSE_TYPE' ? '曝光类型' : '曝光原因'} rateChange={totalMetrics.current.exposeRate - totalMetrics.baseline.exposeRate} /> : canDecompose && rateAnalysis ? <>
+        </> : diagnosis === 'aov' && totalMetrics ? <AovDiagnosis rows={active?.countries ?? []} parent={totalMetrics} /> : isExposureCount && totalMetrics ? <ExposureDiagnosis rows={details} parent={totalMetrics} label={detail === 'EXPOSE_TYPE' ? '曝光类型' : '曝光原因'} rateChange={totalMetrics.current.exposeRate - totalMetrics.baseline.exposeRate} /> : canDecompose && rateAnalysis ? <>
           <RateDiagnosis result={rateAnalysis} label={diagnosis === 'exposure' ? '付费墙曝光率' : '提交支付率'} dimensionLabel={detail === 'country' ? '国家分层' : '支付渠道'} weightLabel={diagnosis === 'exposure' ? '活跃人数' : '提交人数'} />
           {detail === 'PAYMENT_CHANNEL' && <p className="cw-data-note">按业务周汇总渠道提交 UV、支付 UV 后计算，未平均每日提交支付率。结构权重采用渠道提交人数占比，支付人数占比仅辅助观察；不可比渠道保留原始人数并单列未归因影响，整体提交支付率始终使用全部支付 UV ÷ 全部提交 UV。</p>}
         </> : <>
@@ -199,7 +242,7 @@ export function ChainWorkbench({ data, selectedTier, selectedLifecycle, platform
           <p className="cw-data-note">{rateAnalysis?.reason}</p>
 
         </>}
-        {!canDecompose && !isExposureCount && diagnosis !== 'traffic' && <div className="cw-scroll"><table className="cw-table"><thead><tr><th>{detail === 'country' ? '国家分层' : '支付渠道'}</th><th>基准日均{diagnosis === 'exposure' ? '活跃' : '提交'} UV</th><th>分析日均{diagnosis === 'exposure' ? '活跃' : '提交'} UV</th><th>基准日均{diagnosis === 'exposure' ? '曝光' : '支付'} UV</th><th>分析日均{diagnosis === 'exposure' ? '曝光' : '支付'} UV</th><th>基准{diagnosis === 'exposure' ? '曝光率' : '提交支付率'}</th><th>分析{diagnosis === 'exposure' ? '曝光率' : '提交支付率'}</th></tr></thead><tbody>{rateRows.map(g => <tr key={g.key}><th>{g.label}</th><td>{count(g.baseline.denominator)}</td><td>{count(g.current.denominator)}</td><td>{count(g.baseline.numerator)}</td><td>{count(g.current.numerator)}</td><td>{g.baseline.denominator > 0 && g.baseline.numerator <= g.baseline.denominator ? pct(g.baseline.numerator / g.baseline.denominator) : '—'}</td><td>{g.current.denominator > 0 && g.current.numerator <= g.current.denominator ? pct(g.current.numerator / g.current.denominator) : '—'}</td></tr>)}</tbody></table></div>}
+        {!canDecompose && !isExposureCount && diagnosis !== 'traffic' && diagnosis !== 'aov' && <div className="cw-scroll"><table className="cw-table"><thead><tr><th>{detail === 'country' ? '国家分层' : '支付渠道'}</th><th>基准日均{diagnosis === 'exposure' ? '活跃' : '提交'} UV</th><th>分析日均{diagnosis === 'exposure' ? '活跃' : '提交'} UV</th><th>基准日均{diagnosis === 'exposure' ? '曝光' : '支付'} UV</th><th>分析日均{diagnosis === 'exposure' ? '曝光' : '支付'} UV</th><th>基准{diagnosis === 'exposure' ? '曝光率' : '提交支付率'}</th><th>分析{diagnosis === 'exposure' ? '曝光率' : '提交支付率'}</th></tr></thead><tbody>{rateRows.map(g => <tr key={g.key}><th>{g.label}</th><td>{count(g.baseline.denominator)}</td><td>{count(g.current.denominator)}</td><td>{count(g.baseline.numerator)}</td><td>{count(g.current.numerator)}</td><td>{g.baseline.denominator > 0 && g.baseline.numerator <= g.baseline.denominator ? pct(g.baseline.numerator / g.baseline.denominator) : '—'}</td><td>{g.current.denominator > 0 && g.current.numerator <= g.current.denominator ? pct(g.current.numerator / g.current.denominator) : '—'}</td></tr>)}</tbody></table></div>}
         {diagnosis === 'traffic' && <div className="cw-scroll"><table className="cw-table"><thead><tr><th>国家分层</th><th>基准日均人数</th><th>分析日均人数</th><th>人数变化</th><th>周环比</th><th>变化贡献度</th></tr></thead><tbody>{details.map(g => {
           const c = g.current.activeUv, b = g.baseline.activeUv;
           const share = netChangeShare(c - b, changes.net);

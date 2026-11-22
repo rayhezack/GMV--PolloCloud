@@ -139,7 +139,14 @@ export function AdsDashboard({data,tableData,detailRequest,tableWeeks,dateRange,
   };
   const detail=table?.countryDetails?.find(c=>c.key===selectedCountry?.key)??(countryDetail?.key===requestKey?countryDetail.data:undefined);
   const selectedChannel=detail?.channels.find(c=>c.key===channel)??detail?.channels[0];
-  const channelTrend=selectedChannel?.trend??[];
+  // The dialog is a recent-month view. Keep only observed dates in the
+  // selected window; the API may also return comparison-week rows and empty
+  // calendar buckets needed by the table.
+  const channelTrend=(selectedChannel?.trend??[]).filter(point =>
+    point.period >= (dateRange?.startDate ?? '0000-01-01') &&
+    point.period <= (dateRange?.endDate ?? asOf ?? '9999-12-31') &&
+    (!asOf || point.period <= asOf),
+  );
 
   return <div className="op-dashboard op-ads-dashboard">
     <div className="op-stats">{stats.map((s,i)=><AdsMetricCard key={s.label} {...s} controls={i===3?<Picker label="ROAS 回收窗口" value={horizon} onChange={setHorizon} items={['D0','D7','D30'].map(value=>({value,label:value}))}/>:undefined}/>)}</div>
@@ -158,7 +165,7 @@ export function AdsDashboard({data,tableData,detailRequest,tableWeeks,dateRange,
         const c=m.key==='cpc'?ratio(selectedChannel.current.costUsd,selectedChannel.current.clicks):m.key==='roas'?selectedChannel.current.roasByHorizon?.D0??null:m.key==='ctr'?(selectedChannel.current.impressions?selectedChannel.current.clicks/selectedChannel.current.impressions:null):selectedChannel.current[m.key]/days;
         const b=m.key==='cpc'?ratio(selectedChannel.baseline.costUsd,selectedChannel.baseline.clicks):m.key==='roas'?selectedChannel.baseline.roasByHorizon?.D0??null:m.key==='ctr'?(selectedChannel.baseline.impressions?selectedChannel.baseline.clicks/selectedChannel.baseline.impressions:null):selectedChannel.baseline[m.key]/baseDays;
         return <tr key={m.key}><th>{m.label}</th><td>{b==null?'—':m.format(b)}</td><td>{c==null?'—':m.format(c)}</td><td><AdsDelta value={b==null||c==null?null:change(c,b)}/></td></tr>;
-      })}</tbody></table></div>{channelTrend.length?<GrowthTrendsChart key={`${selectedCountry?.key}:${selectedChannel.key}`} className="op-growth" title={`${selectedCountry?.label} ${selectedChannel.label} 每日趋势`} months={channelTrend.map(p=>p.period)} bars={30} compareMonths={7} thisMonthLabel="最新一日" formatCompare={n=>`较前 ${n} 日均值`} formatMonth={date} formatValue={(n,m)=>!Number.isFinite(n)?'—':m.id==='ctr'?creativePct(n):['clicks','registers'].includes(m.id)?integer(n):m.id==='roas'?adsRoasFormat(n):adsMoney(n)} metrics={[{id:'clicks',title:'点击量',label:'点击',color:'purple',values:channelTrend.map(p=>p.clicks)},{id:'ctr',title:'CTR',label:'CTR',color:'blue',values:channelTrend.map(p=>p.impressions?p.clicks/p.impressions:NaN)},{id:'cost',title:'广告成本',label:'成本',color:'blue',values:channelTrend.map(p=>p.costUsd)},{id:'registers',title:'注册量',label:'注册',color:'green',values:channelTrend.map(p=>p.registerUsers)},{id:'gmv',title:'D0 收入',label:'收入',color:'purple',values:channelTrend.map(p=>p.gmvD0)},{id:'roas',title:'D0 ROAS',label:'ROAS',color:'green',values:channelTrend.map(p=>adsDailyRoas(p,'D0',asOf)??NaN)}]}/>:<Empty>暂无渠道趋势</Empty>}</>:<Empty>{countryDetail?.key!==requestKey?'渠道数据加载中':countryDetail.error??'暂无渠道明细'}</Empty>}</div>
+      })}</tbody></table></div>{channelTrend.length?<GrowthTrendsChart key={`${selectedCountry?.key}:${selectedChannel.key}`} className="op-growth" title={`${selectedCountry?.label} ${selectedChannel.label} 每日趋势`} months={channelTrend.map(p=>p.period)} bars={30} compareMonths={7} compareOffset={7} thisMonthLabel="最新一日" formatCompare={()=>'上周同日'} formatMonth={date} formatValue={(n,m)=>!Number.isFinite(n)?'—':m.id==='ctr'?creativePct(n):['clicks','registers'].includes(m.id)?integer(n):m.id==='roas'?adsRoasFormat(n):adsMoney(n)} metrics={[{id:'clicks',title:'点击量',label:'点击',color:'purple',values:channelTrend.map(p=>p.clicks)},{id:'ctr',title:'CTR',label:'CTR',color:'blue',values:channelTrend.map(p=>p.impressions?p.clicks/p.impressions:NaN)},{id:'cost',title:'广告成本',label:'成本',color:'blue',values:channelTrend.map(p=>p.costUsd)},{id:'registers',title:'注册量',label:'注册',color:'green',values:channelTrend.map(p=>p.registerUsers)},{id:'gmv',title:'D0 收入',label:'收入',color:'purple',values:channelTrend.map(p=>p.gmvD0)},{id:'roas',title:'D0 ROAS',label:'ROAS',color:'green',values:channelTrend.map(p=>adsDailyRoas(p,'D0',asOf)??NaN)}]}/>:<Empty>暂无渠道趋势</Empty>}</>:<Empty>{countryDetail?.key!==requestKey?'渠道数据加载中':countryDetail.error??'暂无渠道明细'}</Empty>}</div>
     </DialogContent></Dialog>
   </div>;
 }

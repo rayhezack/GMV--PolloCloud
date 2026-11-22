@@ -1294,10 +1294,18 @@ async function paymentTrend(env: Env, request: Request) {
   if (!DASHBOARD_PLATFORMS.has(platform) || !GMV_ATTRIBUTION_TYPES.includes(attributionType) || !['day','week','month','year'].includes(granularity) || !['ALL','ACTIVE_PAYMENT','AUTO_RENEWAL','API'].includes(income)) return errorResponse('趋势筛选无效');
   if (deviceType && (platform !== 'app' || !['ios','android'].includes(deviceType))) return errorResponse('设备筛选无效');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(analysis) || Number.isNaN(Date.parse(analysis))) return errorResponse('业务周无效');
-  const endDate = p.get('endDate') || shiftDate(analysis,6);
+  const requestedEndDate = p.get('endDate') || shiftDate(analysis,6);
   const monthStart = (value:string) => value.slice(0,7)+'-01';
   const shiftMonth = (value:string,n:number) => { const d=new Date(monthStart(value)+'T00:00:00Z');d.setUTCMonth(d.getUTCMonth()+n);return d.toISOString().slice(0,10); };
-  const startDate = p.get('startDate') || (granularity==='day' ? shiftDate(endDate,-29) : granularity==='week' ? shiftDate(analysis,-84) : granularity==='year' ? endDate.slice(0,4)+'-01-01' : shiftMonth(endDate,-2));
+  if (![requestedEndDate].every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)))) return errorResponse('趋势日期范围无效');
+  const watermarkRows = await queryRows(env, `SELECT MAX(period) AS observed_through FROM pollo_da_fact_rows_read WHERE dataset='pay_type' AND platform=?${deviceType ? ' AND device_type=?' : ''}`, platform, ...(deviceType ? [deviceType] : []));
+  const observedThrough = asText(watermarkRows[0]?.observed_through);
+  // The selected business week can end in the future while its data is still
+  // being collected. Never manufacture empty future buckets: cap the request
+  // at the latest date that actually exists for this platform/device.
+  const endDate = observedThrough && observedThrough < requestedEndDate ? observedThrough : requestedEndDate;
+  const explicitStartDate = p.get('startDate');
+  const startDate = explicitStartDate || (granularity==='day' ? shiftDate(endDate,-29) : granularity==='week' ? shiftDate(analysis,-84) : granularity==='year' ? endDate.slice(0,4)+'-01-01' : shiftMonth(endDate,-2));
   if (![startDate, endDate].every((date) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date))) || startDate > endDate) return errorResponse('趋势日期范围无效');
   // Only date/source membership is needed here. Reading every SKU/model row for
   // a whole year overloads D1 before the actual grouped revenue query runs.
@@ -1532,20 +1540,31 @@ async function chainFunnel(env: Env, request: Request) {
   const endDate = url.searchParams.get('endDate') || '';
   const baselinePeriod = url.searchParams.get('baselinePeriod') || '';
   const analysisPeriod = url.searchParams.get('analysisPeriod') || '';
+  const comparisonMode = url.searchParams.get('comparisonMode') === 'day' ? 'day' : 'week';
+  const baselineDate = url.searchParams.get('baselineDate') || baselinePeriod;
+  const analysisDate = url.searchParams.get('analysisDate') || analysisPeriod;
   const creationTier = url.searchParams.get('creationTier') || undefined;
   const userLifecycle = url.searchParams.get('userLifecycle') || undefined;
   if (!DASHBOARD_PLATFORMS.has(platform)) return errorResponse('platform 必须是 all / web / app 之一');
-  if (![startDate, endDate, baselinePeriod, analysisPeriod].every((value) => /^\d{4}-\d{2}-\d{2}$/u.test(value))) {
+  if (![startDate, endDate, baselinePeriod, analysisPeriod, baselineDate, analysisDate].every((value) => /^\d{4}-\d{2}-\d{2}$/u.test(value))) {
     return errorResponse('支付链路比较窗口无效');
   }
-  if (baselinePeriod === analysisPeriod) return errorResponse('请选择两个不同的业务周');
+  if (comparisonMode === 'day' ? baselineDate === analysisDate : baselinePeriod === analysisPeriod) {
+    return errorResponse(comparisonMode === 'day' ? '请选择两个不同的业务日' : '请选择两个不同的业务周');
+  }
   const unavailable = () => json({ ready: false, source: 'unavailable', comparison: null, totals: null, drivers: [], tiers: [], lifecycles: [], countries: [], breakdowns: { EXPOSE_TYPE: [], EXPOSE_REASON: [], SUBMIT_CHANNEL: [], PAYMENT_CHANNEL: [] } });
   try {
-    const conditions = ['period BETWEEN ? AND ?', 'week_start IN (?, ?)'];
-    const binds: unknown[] = [startDate, endDate, baselinePeriod, analysisPeriod];
+    const comparisonField = comparisonMode === 'day' ? 'period' : 'week_start';
+    const comparisonBaseline = comparisonMode === 'day' ? baselineDate : baselinePeriod;
+    const comparisonAnalysis = comparisonMode === 'day' ? analysisDate : analysisPeriod;
+    const conditions = ['period BETWEEN ? AND ?', `${comparisonField} IN (?, ?)`];
+    const binds: unknown[] = [startDate, endDate, comparisonBaseline, comparisonAnalysis];
     if (platform !== 'all') { conditions.push('platform = ?'); binds.push(platform); }
     if (deviceType) { conditions.push('device_type = ?'); binds.push(deviceType); }
-    const calendar = matchedComparisonCalendar(await queryRows(env, `SELECT DISTINCT period, week_start FROM pollo_da_chain_funnel WHERE ${conditions.join(' AND ')}`, ...binds), baselinePeriod, analysisPeriod);
+    const calendarRows = await queryRows(env, `SELECT DISTINCT period, week_start FROM pollo_da_chain_funnel WHERE ${conditions.join(' AND ')}`, ...binds);
+    const calendar = comparisonMode === 'day'
+      ? calendarRows.filter(row => [comparisonBaseline, comparisonAnalysis].includes(asText(row.period)))
+      : matchedComparisonCalendar(calendarRows, baselinePeriod, analysisPeriod);
     if (creationTier && creationTier !== 'all') { conditions.push('creation_cnt_30d_label = ?'); binds.push(creationTier); }
     if (userLifecycle && userLifecycle !== 'all') { conditions.push("COALESCE(NULLIF(TRIM(user_lifecycle), ''), '未知') = ?"); binds.push(userLifecycle); }
     const where = conditions.join(' AND ');
@@ -1589,11 +1608,11 @@ async function chainFunnel(env: Env, request: Request) {
     const funnelRows = rowsOnCalendar(rawFunnelRows, calendar);
     const breakdownRows = rowsOnCalendar(rawBreakdownRows, calendar);
     if (!funnelRows.length) return unavailable();
-    const currentRows = funnelRows.filter((row) => asText(row.week_start) === analysisPeriod);
-    const baselineRows = funnelRows.filter((row) => asText(row.week_start) === baselinePeriod);
-    const dayCounts = weekDayCounts(calendar);
-    const currentDays = dayCounts.get(analysisPeriod) || WEEK_DAYS;
-    const baselineDays = dayCounts.get(baselinePeriod) || WEEK_DAYS;
+    const currentRows = funnelRows.filter((row) => asText(row[comparisonField]) === comparisonAnalysis);
+    const baselineRows = funnelRows.filter((row) => asText(row[comparisonField]) === comparisonBaseline);
+    const dayCounts = comparisonMode === 'day' ? new Map([[comparisonBaseline, 1], [comparisonAnalysis, 1]]) : weekDayCounts(calendar);
+    const currentDays = dayCounts.get(comparisonAnalysis) || WEEK_DAYS;
+    const baselineDays = dayCounts.get(comparisonBaseline) || WEEK_DAYS;
     const total = chainFunnelGroup('all', '全部链路', currentRows, baselineRows, currentDays, baselineDays, 0);
     const totalDelta = total.gmvChange;
     const driverDefinitions = [
@@ -1631,8 +1650,8 @@ async function chainFunnel(env: Env, request: Request) {
       return keys.map((key) => chainFunnelGroup(
         key,
         key,
-        rows.filter((row) => (asText(row[field]) || '未知') === key && asText(row.week_start) === analysisPeriod),
-        rows.filter((row) => (asText(row[field]) || '未知') === key && asText(row.week_start) === baselinePeriod),
+        rows.filter((row) => (asText(row[field]) || '未知') === key && asText(row[comparisonField]) === comparisonAnalysis),
+        rows.filter((row) => (asText(row[field]) || '未知') === key && asText(row[comparisonField]) === comparisonBaseline),
         currentDays,
         baselineDays,
         totalDelta,
@@ -1645,8 +1664,8 @@ async function chainFunnel(env: Env, request: Request) {
       return [type, keys.map((key) => chainFunnelGroup(
         key,
         key,
-        rows.filter((row) => (asText(row.breakdown_value) || '未知') === key && asText(row.week_start) === analysisPeriod),
-        rows.filter((row) => (asText(row.breakdown_value) || '未知') === key && asText(row.week_start) === baselinePeriod),
+        rows.filter((row) => (asText(row.breakdown_value) || '未知') === key && asText(row[comparisonField]) === comparisonAnalysis),
+        rows.filter((row) => (asText(row.breakdown_value) || '未知') === key && asText(row[comparisonField]) === comparisonBaseline),
         currentDays,
         baselineDays,
         totalDelta,
@@ -1656,8 +1675,8 @@ async function chainFunnel(env: Env, request: Request) {
     return json({
       ready: true,
       source: 'pollo_da_chain_funnel',
-      comparison: { baselinePeriod, analysisPeriod, periodDays: currentDays, baselinePeriodDays: baselineDays, analysisPeriodDays: currentDays },
-      comparisonDates: { analysis: [...new Set(calendar.filter(row=>asText(row.week_start)===analysisPeriod).map(row=>asText(row.period)))].sort(), baseline: [...new Set(calendar.filter(row=>asText(row.week_start)===baselinePeriod).map(row=>asText(row.period)))].sort() },
+      comparison: { baselinePeriod: comparisonBaseline, analysisPeriod: comparisonAnalysis, periodDays: currentDays, baselinePeriodDays: baselineDays, analysisPeriodDays: currentDays },
+      comparisonDates: { analysis: [...new Set(calendar.filter(row=>asText(row[comparisonField])===comparisonAnalysis).map(row=>asText(row.period)))].sort(), baseline: [...new Set(calendar.filter(row=>asText(row[comparisonField])===comparisonBaseline).map(row=>asText(row.period)))].sort() },
       totals: total,
       drivers,
       tiers: group('creation_cnt_30d_label'),
