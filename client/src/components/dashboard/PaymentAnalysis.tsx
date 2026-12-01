@@ -596,11 +596,12 @@ export default function PaymentAnalysis({
   const [costHistory, setCostHistory] = useState<import('@shared/api.interface').PaymentTrendResponse | null>(null);
   const [historyError, setHistoryError] = useState(false);
   const [historyRetry, setHistoryRetry] = useState(0);
+  const shareOpen = shareSelected != null;
   useEffect(() => {
     let active = true;
     setCostHistory(null);
     setHistoryError(false);
-    if (!showCosts && !detailOpen) return;
+    if (!showCosts && !detailOpen && !shareOpen) return;
     const weekEnd = new Date(Date.parse(analysisPeriod + 'T00:00:00Z') + 6 * 86400000).toISOString().slice(0, 10);
     const endDate = [weekEnd, observedThrough || weekEnd].sort()[0];
     const offset = Math.max(7, Math.abs(Date.parse(analysisPeriod) - Date.parse(baselinePeriod)) / 86400000);
@@ -617,7 +618,7 @@ export default function PaymentAnalysis({
       granularity: 'day',
       startDate,
       endDate,
-      cacheBust: refreshToken || undefined,
+      cacheBust: refreshToken + historyRetry || undefined,
     })
       .then((result) => {
         if (active) setCostHistory(result);
@@ -641,6 +642,7 @@ export default function PaymentAnalysis({
     historyRetry,
     showCosts,
     detailOpen,
+    shareOpen,
   ]);
   const monthTrend = useMemo(
     () =>

@@ -93,8 +93,8 @@ export function PaymentShareDialog({
       active = false;
     };
   }, [open, range, endDate, platform, deviceType, analysisPeriod, scope, refreshToken, retry, yearHistory]);
-  const source = range === 'year' ? yearHistory : history;
-  const failed = range === 'year' ? yearError : error;
+  const source = range === 'year' && endDate ? yearHistory : history;
+  const failed = range === 'year' && endDate ? yearError : error;
   const rows = useMemo(
     () => (entity && source ? paymentShareTrend(source, entity, range, metric) : []),
     [entity, source, range, metric],
