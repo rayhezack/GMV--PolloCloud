@@ -42,9 +42,9 @@ export function CohortPanel({ data, asOf }: { data: AdsCohortMatrixRow[]; asOf: 
   return (
     <section className="ops-panel ads-cohort-panel">
       <PanelHeader
-        title="注册 Cohort"
+        title="投放 Cohort"
         unit={metric === 'ltv' ? 'USD / 人' : '倍'}
-        info="按注册日展示累计回收。每列独立色阶；待观察表示尚未达到该窗口，缺失表示已成熟但来源数据缺失。悬浮或方向键查看所在日期与窗口，不联动其他模块。"
+        info="按投放日展示累计回收，LTV使用同一投放日的D0注册人数作分母。每列独立色阶；待观察表示尚未达到该窗口，缺失表示已成熟但来源数据缺失。悬浮或方向键查看所在日期与窗口，不联动其他模块。"
         tools={
           <Selector
             label="Cohort指标"
@@ -65,9 +65,9 @@ export function CohortPanel({ data, asOf }: { data: AdsCohortMatrixRow[]; asOf: 
       ) : (
         <div className="ads-cohort-workspace">
           <div className="ads-cohort-scroll">
-            <div className="ads-cohort-chart" role="group" aria-label="按注册日和观察窗口排列的回收热力图">
+            <div className="ads-cohort-chart" role="group" aria-label="按投放日和观察窗口排列的回收热力图">
               <div className="ads-cohort-axis">
-                <span>注册日</span>
+                <span>投放日</span>
                 {horizons.map((h) => (
                   <span key={h}>{h}</span>
                 ))}
@@ -185,7 +185,7 @@ export function CohortPanel({ data, asOf }: { data: AdsCohortMatrixRow[]; asOf: 
                       <dd>{diagnosis.cac == null ? '—' : `$${diagnosis.cac.toFixed(2)}`}</dd>
                     </div>
                     <div>
-                      <dt>注册用户</dt>
+                      <dt>D0 注册用户</dt>
                       <dd>{count(selectedCell.registerUsers)}</dd>
                     </div>
                   </dl>

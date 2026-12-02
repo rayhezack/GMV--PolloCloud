@@ -72,7 +72,7 @@ def main():
     # reconciliation. UV is deliberately excluded: it is not additive here.
     dims = 'period,week_start,week_end,platform,device_type,pay_category,pay_type,attribution_type,product_type,product_type_lv2'
     tables = ['pollo_da_chain_funnel', 'pollo_da_chain_breakdown', 'pollo_da_payment_registration',
-              'pollo_da_ads_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily']
+              'pollo_da_ads_delivery_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily']
     tasks = []
     for offset in range((end-start).days+1):
         day = (start+timedelta(days=offset)).isoformat()

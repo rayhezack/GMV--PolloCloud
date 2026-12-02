@@ -201,7 +201,7 @@ export interface AdsOverviewResponse {
   observedThrough?: string;
   comparisonDates?: { analysis: string[]; baseline: string[] };
   ready: boolean;
-  source: 'pollo_da_ads_daily' | 'unavailable';
+  source: 'pollo_da_ads_delivery_daily' | 'unavailable';
   comparison: AttributionComparisonWindow | null;
   totals: { current: AdsAggregate; baseline: AdsAggregate } | null;
   trend: AdsTrendPoint[];

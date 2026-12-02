@@ -173,12 +173,12 @@ function GmvCoverageExplanation({
             看板读取 D1
             同步表，按页面所选端口、日期与业务周聚合；血缘图展示实际依赖，源表缺失或对账未通过时不推定缺失维度。
           </p>
-          <a href="/assets/lineage/data-lineage.html" target="_blank" rel="noreferrer">
+          <a href="/data-lineage.html" target="_blank" rel="noreferrer">
             查看完整血缘图
           </a>
           <iframe
             className="dashboard-lineage-viewer"
-            src="/assets/lineage/data-lineage.html"
+            src="/data-lineage.html"
             title="交互式数据血缘：上游表、D1 与看板依赖"
             loading="lazy"
           />
@@ -187,6 +187,17 @@ function GmvCoverageExplanation({
           <h3>统计窗口</h3>
           <p>付费类型、支付链路和创作分层页面按各分析页的业务周选择器比较；GMV 趋势页面使用独立趋势窗口。</p>
           <p>覆盖差异使用最近四个完整业务周的数据，每周先计算日均，再比较两张结果表的覆盖范围。</p>
+        </section>
+        <section className="dashboard-methodology-section">
+          <h3>付费广告：投放日归因</h3>
+          <p>
+            来源为 ads_pollo_ad_attribution_delivery_daily_hip。Web 按首次访问日归因，无法回连时使用注册日；
+            App 按首次安装日归因。消耗、展示和点击按广告账户的自然日统计。
+          </p>
+          <p>
+            注册人数为该投放日的 D0 注册人数；CAC 为投放成本除以 D0 注册人数，LTV 为从投放日起累计 GMV
+            除以同一 D0 注册人数。广告完整日期暂取北京时间 T-2，未成熟的回收窗口留空。
+          </p>
         </section>
         <section id="method-active" className="dashboard-methodology-section">
           <h3>主动付费 GMV</h3>

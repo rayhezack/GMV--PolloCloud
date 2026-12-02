@@ -12,7 +12,7 @@ const directory = path.join(root, '.local-data');
 const exec = promisify(execFile);
 const tables = [
   'pollo_da_fact_rows', 'pollo_da_chain_funnel', 'pollo_da_chain_breakdown',
-  'pollo_da_ads_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily',
+  'pollo_da_ads_delivery_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily',
   'pollo_da_reports', 'pollo_da_product_actions',
   'pollo_da_product_action_details', 'product_action_sync_state',
 ];
@@ -35,7 +35,7 @@ async function query(sql) {
 }
 
 await mkdir(directory, { recursive: true });
-const [{ period: endDate }] = await query("SELECT MIN(period) AS period FROM (SELECT MAX(period) AS period FROM pollo_da_fact_rows WHERE dataset='pay_type' UNION ALL SELECT MAX(period) FROM pollo_da_ads_daily UNION ALL SELECT MAX(period) FROM pollo_da_creation_overall_daily)");
+const [{ period: endDate }] = await query("SELECT MIN(period) AS period FROM (SELECT MAX(period) AS period FROM pollo_da_fact_rows WHERE dataset='pay_type' UNION ALL SELECT MAX(period) FROM pollo_da_ads_delivery_daily UNION ALL SELECT MAX(period) FROM pollo_da_creation_overall_daily)");
 if (!/^\d{4}-\d{2}-\d{2}$/.test(endDate)) throw new Error('缺少有效的最新数据日期');
 const startDate = shift(endDate, -29);
 const schema = await query(`SELECT type, name, tbl_name, sql FROM sqlite_master WHERE tbl_name IN (${tables.map((name) => `'${name}'`).join(',')}) AND sql IS NOT NULL ORDER BY type DESC`);

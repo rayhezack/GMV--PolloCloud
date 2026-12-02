@@ -239,7 +239,7 @@ export function buildReportEvidence(window: ReportWindow, sources: EvidenceSourc
   const adRows = sources.ads.rows.map(row => ({ ...row, normalizedCountry: normalizeCountry(row.country) }));
   const adMetrics = (id: string, rows: EvidenceRow[]) => {
     const p = pair(rows);
-    const base = ['clicks','impressions','cost_usd','register_user_cnt'].map((field, i) => movement(`${id}.${field}`, `${isDay ? '当日' : '周'}${['点击量','曝光量','花费','投放注册人数'][i]}`, rows, field, field === 'cost_usd' ? 'usd' : 'count', false));
+    const base = ['clicks','impressions','cost_usd','register_user_cnt'].map((field, i) => movement(`${id}.${field}`, `${isDay ? '当日' : '周'}${['点击量','曝光量','花费','投放D0注册人数'][i]}`, rows, field, field === 'cost_usd' ? 'usd' : 'count', false));
     return [...base, metric(`${id}.ctr`, 'CTR', ratio(sum(p.baseline, 'clicks'), sum(p.baseline, 'impressions')), ratio(sum(p.current, 'clicks'), sum(p.current, 'impressions')), 'rate'), metric(`${id}.cpc`, 'CPC', quotient(sum(p.baseline, 'cost_usd'), sum(p.baseline, 'clicks')), quotient(sum(p.current, 'cost_usd'), sum(p.current, 'clicks')), 'usdPerUser')];
   };
   const adsTotal = adMetrics('ads.all', adRows);

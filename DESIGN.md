@@ -270,9 +270,9 @@ components:
 
 #### 付费广告
 
-五等宽 KPI 为点击、CPC、成本、CAC、LTV，点击 KPI 切左侧趋势；右侧渠道 CAC/LTV 独立使用 D0/D14/D30/D60/D90/D180 窗口，渠道图标 14px，LTV 薰衣草。注册日 Cohort 未成熟格留空并分离，不加斜纹/重复文字；默认诊断关闭，点击格子 spring 展开右侧结论，给出 LTV/CAC 覆盖或未成熟状态。关闭/Escape 返回原格焦点，不联动下方国家表、不加选中填色；渠道弹窗内容可纵向滚动。点击国家行进入 880px CountryChannels，不另放独立入口；指标表整行点击或键盘激活切换下方趋势。“基准期 / 分析期”点击显示实际日期及覆盖天数，弹层留在原生 dialog 内。CTR 的变化只显示 pp。广告来源没有 device 字段，Android/iOS 保留在菜单中但禁用，提示 App 汇总，不能合成设备拆分。
+五等宽 KPI 为点击、CPC、成本、CAC、LTV，点击 KPI 切左侧趋势；右侧渠道 CAC/LTV 独立使用 D0/D14/D30/D60/D90/D180 窗口，渠道图标 14px，LTV 薰衣草。投放日 Cohort 未成熟格留空并分离，不加斜纹/重复文字；默认诊断关闭，点击格子 spring 展开右侧结论，给出 LTV/CAC 覆盖或未成熟状态。关闭/Escape 返回原格焦点，不联动下方国家表、不加选中填色；渠道弹窗内容可纵向滚动。点击国家行进入 880px CountryChannels，不另放独立入口；指标表整行点击或键盘激活切换下方趋势。“基准期 / 分析期”点击显示实际日期及覆盖天数，弹层留在原生 dialog 内。CTR 的变化只显示 pp。广告源表设备字段在同步时上卷，当前 D1 未保存 device 字段，Android/iOS 保留在菜单中但禁用，提示 App 汇总，不能合成设备拆分。
 
-- 模块：OperationalHeader、五项 KPI、左趋势、右渠道 CAC/LTV、注册日 Cohort/诊断、国家变化表、渠道详情弹窗。
+- 模块：OperationalHeader、五项 KPI、左趋势、右渠道 CAC/LTV、投放日 Cohort/诊断、国家变化表、渠道详情弹窗。
 
 #### 明细数据
 

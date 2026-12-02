@@ -1,0 +1,33 @@
+{
+  "repository": "https://cnb.cool/awesomeaicode/pollo/bigdata_etl",
+  "branch": "main",
+  "commit": "9aa4c704eb4cdfdfee48975059631dbc14f30ded",
+  "retrieval": "CNB read-only Git API; pinned commit; Git clone endpoint failed",
+  "files": [
+    {
+      "repository_path": "pollo/02_数仓/广告域-广告投放归因/Sq_ads_pollo_ad_attribution_delivery_daily_hip.sql",
+      "local_file": "sources/Sq_ads_pollo_ad_attribution_delivery_daily_hip.sql",
+      "sha256": "f46885fa9ff726db006f794f6c3934ae72d405ce62103a08067aba7a96041fe4"
+    },
+    {
+      "repository_path": "pollo/02_数仓/广告域-广告投放归因/Sq_ads_pollo_ad_attribution_daily_dip.sql",
+      "local_file": "sources/Sq_ads_pollo_ad_attribution_daily_dip.sql",
+      "sha256": "47bfe59f5b4e50253b21bcd9ed4a2b6496a3408b5c6f5974c459f4634a63a935"
+    },
+    {
+      "repository_path": "pollo/02_数仓/广告域-广告投放归因/Sq_dws_pollo_ad_delivery_reg_user_dip.sql",
+      "local_file": "sources/Sq_dws_pollo_ad_delivery_reg_user_dip.sql",
+      "sha256": "f6637a1887a978c99395d349800c4f73d1d915014a154bbbe09e2065792586d8"
+    }
+  ],
+  "live_schema_checked": false,
+  "reconciliation_executed": false,
+  "basic_metrics_reconciliation_executed": true,
+  "basic_metrics_reconciliation_date": "2026-10-31",
+  "gmv_reconciliation_executed": false,
+  "reconciliation_evidence": [
+    "03_basic_metrics_20261031_result.json",
+    "04_basic_metrics_country_20261031_result.json",
+    "05_install_country_details_20261031_result.json"
+  ]
+}

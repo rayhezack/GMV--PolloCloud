@@ -276,7 +276,7 @@ parity(
 );
 parity(
   'ads',
-  tables.pollo_da_ads_daily.map((r) => ({ ...r, platform: String(r.platform).toUpperCase() })),
+  tables.pollo_da_ads_delivery_daily.map((r) => ({ ...r, platform: String(r.platform).toUpperCase() })),
   warehouse('ads'),
   ['period', 'platform'],
   ['cost_usd', 'impressions', 'clicks', 'register_user_cnt', 'gmv_d0'],

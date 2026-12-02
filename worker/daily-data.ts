@@ -28,7 +28,7 @@ export async function readDailyData(
     );
   } else if (params.dataset === 'ads') {
     rows = await query(
-      `SELECT period,platform,channel,country,cost_usd,impressions,clicks,register_user_cnt,gmv_d0,gmv_d14,gmv_d30,gmv_d60,gmv_d90,gmv_d180 FROM pollo_da_ads_daily WHERE period BETWEEN ? AND ?${params.platform === 'all' ? '' : ' AND LOWER(platform)=?'}`,
+      `SELECT period,platform,channel,country,cost_usd,impressions,clicks,register_user_cnt,gmv_d0,gmv_d14,gmv_d30,gmv_d60,gmv_d90,gmv_d180 FROM pollo_da_ads_delivery_daily WHERE period BETWEEN ? AND ?${params.platform === 'all' ? '' : ' AND LOWER(platform)=?'}`,
       params.startDate,
       params.endDate,
       ...(params.platform === 'all' ? [] : [params.platform]),

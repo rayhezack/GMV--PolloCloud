@@ -123,8 +123,8 @@ write(
   'ads',
   `WITH raw AS (
  SELECT CAST(stat_date AS STRING) period,UPPER(source_end) platform,UPPER(country) country,UPPER(ad_platform) channel,
- cost_usd,impressions,clicks,cohort_user_cnt register_user_cnt,gmv_usd_d0 gmv_d0,gmv_usd_d14 gmv_d14,gmv_usd_d30 gmv_d30,gmv_usd_d60 gmv_d60,gmv_usd_d90 gmv_d90,gmv_usd_d180 gmv_d180
- FROM mc_prd.ads_pollo_ad_attribution_daily_dip WHERE ${range} AND product_type='ALL' AND is_first_purchase='汇总'
+ cost_usd,impressions,clicks,reg_user_cnt_d0 register_user_cnt,gmv_usd_d0 gmv_d0,gmv_usd_d14 gmv_d14,gmv_usd_d30 gmv_d30,gmv_usd_d60 gmv_d60,gmv_usd_d90 gmv_d90,gmv_usd_d180 gmv_d180
+ FROM mc_prd.ads_pollo_ad_attribution_delivery_daily_hip WHERE ${range}
 ), result AS (
  SELECT period,platform,'parent' dimension,'ALL' key1,'ALL' key2,${adsFields.map((f) => `SUM(${f}) ${f}`).join(',')} FROM raw GROUP BY period,platform
  UNION ALL

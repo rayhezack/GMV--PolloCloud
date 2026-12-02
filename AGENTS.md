@@ -14,6 +14,12 @@
 - 后续发布须保留当前工作区中已生效的时间调整，先核对与线上源码的差异，不能仅从旧 Git HEAD 打包而遗漏未提交改动。2026-12-01 的后续发布曾将该配置覆盖回 09:20，导致次日 08:00 未触发。
 - 在用户授权发布的任务中，发布后读取 `pollocloud cron list --name pollo-ai --json`，核对任务表达式、`Asia/Shanghai` 时区及下次执行时间。HTTP 200 只证明单次回调成功；确认同步完成还须核对 `daily_refresh_batches` 的状态和目标统计日数据。
 
+## 广告源切换（2026-12-02）
+
+- 用户确认广告改为投放日归因：`ads_pollo_ad_attribution_delivery_daily_hip` → `pollo_da_ads_delivery_daily`。Web 首次访问（无法回连时注册日），App 首次安装；注册分母固定 `reg_user_cnt_d0`。旧 `pollo_da_ads_daily` 仅保留回滚，不混入当前查询。
+- 广告完整日期暂取北京时间 T-2，每天 08:00 批次内按三天一组由新到旧回刷最近 181 日；不能把广告直接放回“昨日”的轻量组。其他数据源继续取昨日。
+- 当前 D1 不保存新源的设备/语言/SEM 维度，按投放日×广告平台×国家×端聚合。血缘从 `/data-lineage.html` 读取新的 `/lineage/operations.html`；旧 `/assets/lineage/*` 保留兼容资源。
+
 ## 页面模块与发布兼容（2026-12-02）
 
 - 发布前不得清空旧 `dist/assets`；使用 `npm run deploy -- --previous-dist /当前线上完整产物/dist`，让已打开页面继续获取旧 hash 模块。必须核对上一版产物与线上 release/asset manifest 一致，保留其全部历史依赖，不能只补阅读器单文件。
@@ -46,15 +52,15 @@ Avoid unnecessary secondary labels and descriptions. Let the layout do the expla
 - 动态集中在右上角铃铛，角标取真实未读事件数；轮询同一事件不得重复计数，已读状态需保留。不要恢复浮动 toast 或首页底部更新通知条。
 - 首页动作区使用“每日动态”与日期胶囊；图标复用现有 Kubai 资源。保持连续白色整版与浅灰分隔线，不拆出灰色沟槽；日历与每日动态同一行、共同收口。
 - 支付链路先选人群，再拆解收入；注册新老为一级、创作分层默认收起。人群及子层必须可比较 GMV 变化贡献度，注明共同分母与零分母状态。
-- 广告 Cohort 只使用注册日粒度。搜索复用已有 Bencho Search 的原位展开、自动聚焦和 Escape 交互；输入框不要叠加紫色内外框。
+- 广告 Cohort 按投放日粒度（Web 首次访问日、无法回连时回退注册日；App 首次安装日）；注册分母为 D0 注册人数。搜索复用已有 Bencho Search 的原位展开、自动聚焦和 Escape 交互；输入框不要叠加紫色内外框。
 - 页头操作的图标与文字使用同一行居中对齐；链路诊断横跨下方整行，数据表与文字结论并排，避免长表下方只有单侧内容。
 
 ## V6.3 已实现体系与工程交付（WP10）
 
 - 规范优先级：用户最新明确约束 → `stripe design.md` 品牌约束 → `DESIGN.md` 看板组件规范。唯一运行时 token：`src/themes/pollo-v62/tokens.css`；同步维护 DESIGN frontmatter 与 `.impeccable/design.json`（schemaVersion 2）。禁止按旧 Ledger/玻璃/三 KPI 文档还原 UI。
 - `DESIGN.md` 已记录决定 D1–D14 的最新覆盖、真实 token、`shared/format.ts`、术语、共享组件、图表规则及九页结构。读取相关页面段落后再改实现。不要将支付链路的 GMV 贡献、指标变化贡献、支付效率/提交结构 pp 与净变化份额混为一个口径。
-- 首页四等宽 KPI；ellipsis 点击打开 ActionNode；导出先看长/宽表再下载 CSV；90 天日历格不写数字。广告五等宽 KPI，注册日 Cohort 未成熟格分离留空，默认结论关闭，点击格弹性展开，Escape 恢复焦点，不联动国家表。链路结论白底、内部左分隔线、自然高度，与证据表并排。
-- 率指标 tooltip 只展示绝对 pp 差；金额、数量及日值/日均指标展示绝对差与相对百分比，包含 GMV、CPC/CAC/LTV、人均任务和客单价；ROAS 保留 x 单位。提交支付率明确为支付人数 / 提交人数。贡献条高 8px、胶囊浅轨道、中心刻度，方向取绝对 effect。支持页面的 Android/iOS 用真实设备过滤；广告来源无 device 字段，不支持设备拆分的广告/明细查询仅保留 platform，但菜单仍展示 Android/iOS 禁用选项并说明仅 App 汇总，不得隐藏或伪造设备数据。
+- 首页四等宽 KPI；ellipsis 点击打开 ActionNode；导出先看长/宽表再下载 CSV；90 天日历格不写数字。广告五等宽 KPI，投放日 Cohort 未成熟格分离留空，默认结论关闭，点击格弹性展开，Escape 恢复焦点，不联动国家表。链路结论白底、内部左分隔线、自然高度，与证据表并排。
+- 率指标 tooltip 只展示绝对 pp 差；金额、数量及日值/日均指标展示绝对差与相对百分比，包含 GMV、CPC/CAC/LTV、人均任务和客单价；ROAS 保留 x 单位。提交支付率明确为支付人数 / 提交人数。贡献条高 8px、胶囊浅轨道、中心刻度，方向取绝对 effect。支持页面的 Android/iOS 用真实设备过滤；广告源表的设备字段在同步时上卷，当前 D1 未存设备；不支持设备拆分的广告/明细查询仅保留 platform，但菜单仍展示 Android/iOS 禁用选项并说明仅 App 汇总，不得隐藏或伪造设备数据。
 - 运行 `npm run lint:design`，严格目录为 pages、components/v62、components/system、components/charts，须为 0；legacy 计数单独披露。该脚本检查 hex、非规范字号/圆角、backdrop-filter，并不证明旧样式清理完毕。主题兼容别名仍在，不盲删。
 - 新改文件使用 Prettier `printWidth: 120`。保留 DashboardPage 剩余职责记录、HomeKpis/HomeSignals 与 LmdiTable/FactorTrend 拆分；日诊断阅读器按需加载，不让 Mermaid/Shiki 回到首页初始图。旧选择器/文件只列候选，用户确认后才删除；根 Jest 配置不改，使用 Node 测试及 `design-review/v62/jest-review.config.json`。
 - 仅在本地工作，不 commit/push、不丢弃他人修改、不自动删除。不得 `pollocloud deploy`、`pollocloud db execute`、`POLLO_REMOTE_DATA=1`、`npm run data:local` 或访问生产站；预览使用 `.local-data` 快照或 `VITE_DATA_MODE=demo`。验收不触发同步或生成报告。

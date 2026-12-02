@@ -102,7 +102,7 @@ Set `VITE_DATA_MODE=demo` only for a local visual preview. Production uses the s
 | 批次续跑 | 每 5 分钟，`*/5 * * * *` | `/api/cron/reports` 只恢复已经启动、尚未完成的批次；不会在夜间启动新的数据同步 |
 | 产品动作 | 08:00 批次第一步 | 全量读取 Base 并发布校验后的 D1 快照；同日成功幂等跳过 |
 | 事实同步 | 产品动作之后，依次执行 | 付费类型、支付链路、到期续订、创作活跃；分阶段保存游标，按批次日期冻结昨日目标，单次有执行时间预算 |
-| 投放回收重算 | 同一批次、事实同步之后 | 昨日起近 7 天，以及昨日减 14/30/60/90/180 天的注册 cohort，刷新迟到数据与成熟回收窗口 |
+| 投放回收重算 | 同一批次、事实同步之后 | 广告独立取 T-2，按三天一组刷新最近 181 个投放日，覆盖迟到注册、支付及成本修正 |
 | 创作留存重算 | 同一批次、投放之后 | 昨日起近 4 天，以及昨日减 7/30 天的 cohort，更新 D3/D7/D30 成熟窗口 |
 | 日异动检测 / 诊断 | 数据批次完成且最后一次输入发布后至少 **5 分钟** | 下个五分钟回调执行；缓冲期间又有刷新则重新计时。无变更不重复付费生成；除周五统计日外，有异动生成大盘 + 对应异动端；周五由完整周诊断覆盖，不自动生成日报 |
 | 周诊断 | **周六 12:00 Web、12:10 App** | 只在这两个时间点入队，执行时让位于日异动任务；同端、同区间成功报告直接复用 |
@@ -120,7 +120,19 @@ Set `VITE_DATA_MODE=demo` only for a local visual preview. Production uses the s
 
 ### 数据口径与历史手动补刷
 
-广告归因聚合保存在 `pollo_da_ads_daily`，粒度为注册日、广告渠道、国家和 Web/App 端，业务周为周六至周五。广告表同步只读取 `product_type='ALL'` 与 `is_first_purchase='汇总'`，避免叠加拆分行。历史全量回刷在本地运行 `python3 scripts/backfill-ads.py --start 2026-01-01 --end 2026-11-03`，脚本通过 Tunnel 完整读取、校验后暂存并切换远程 D1。`POST /api/ads/sync` 可由已授权账号指定 `date` 补刷单日。
+广告投放归因读取 `mc_prd.ads_pollo_ad_attribution_delivery_daily_hip`，聚合到 `pollo_da_ads_delivery_daily`。日期为投放日：Web 首次访问（无法回连时回退注册日），App 首次安装；注册分母为 `reg_user_cnt_d0`。源表的 `channel`/语言/设备上卷，D1 的 `channel` 继续表示广告平台；新源没有旧表的产品/首购过滤条件。业务周仍为周六至周五，完整广告日期暂取北京时间 T-2，其他数据源仍取昨日。原 `pollo_da_ads_daily` 保留为注册日口径回滚数据，不再参与当前查询。
+
+每日批次将广告独立拆出，按三天一组回刷最近 181 个完整投放日，覆盖持续累计和成本修正；旧日期另做周期性对账/回补。共享五分钟回调只推进已启动的批次，每天仍在 08:00 启动。
+
+历史回填先用同一 `buildAdsSql(start,end)` 经设备绑定的 MaxCompute MCP 完整导出到本地 JSONL（使用 `output_uri`，核对 `source_row_count`），再运行：
+
+```bash
+python3 scripts/backfill-ads.py prepare --directory archives/ads-delivery-migration-YYYYMMDD --source /完整导出.jsonl --start 2026-01-01 --end YYYY-MM-DD
+python3 scripts/backfill-ads.py upload --directory archives/ads-delivery-migration-YYYYMMDD
+python3 scripts/backfill-ads.py verify --directory archives/ads-delivery-migration-YYYYMMDD
+```
+
+脚本先建本地 SQLite 并校验日期、主键、数值及完整行数，按日事务写入独立 D1 表，支持上传断点恢复。`verify` 按日×端核对行数和十项指标后写入 `pollo_da_ads_delivery_import` 的血缘与源文件 SHA256。核对通过后才发布新的 Worker/前端，刷新 D1 响应缓存。`POST /api/ads/sync` 可补刷 T-2 及之前的完整单日。
 
 创作链路使用 `pollo_da_creation_overall_daily`（日×源端，源表 `creation_mode='汇总'`，跨功能去重 UV）和 `pollo_da_creation_function_daily`（日×源端×功能×新老用户×近 30 天付费分层，仅保留两个分层维度的明细行）。两个表均不使用发起、提交埋点或预存比率。功能 UV、每日 UV、各端 UV 不能跨相应粒度相加；`platform_type='汇总'` 是源表跨端去重行。业务周为周六至周五，周去重 UV 无法从日聚合推导；`user_type=NEW` 指当日注册，不是本业务周注册。`未归因` 功能仅作 GMV 对账。源表历史覆盖自 2026-09-27 起；本地运行 `python3 scripts/backfill-creation-chain.py extract`、`estimate`、`backfill` 导出聚合行、校验并回刷。`POST /api/creation-chain/sync` 可指定 `date` 补刷单日。未成熟的 D3/D7/D30 留存人数保持 NULL。
 

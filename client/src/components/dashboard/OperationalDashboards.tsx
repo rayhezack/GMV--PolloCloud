@@ -71,7 +71,7 @@ function CohortDiagnosis({period,label,cell,asOf}:{period:string;label:string;ce
       <div><dt>{cell.horizon} LTV</dt><dd>{perUser(result.ltv)}</dd><span>累计 GMV {result.ltv==null?'—':adsMoney(cell.gmvUsd)}</span></div>
       <div><dt>CAC</dt><dd>{perUser(result.cac)}</dd><span>获客成本 ÷ 注册 UV</span></div>
       <div><dt>获客成本</dt><dd>{adsMoney(cell.costUsd)}</dd></div>
-      <div><dt>Cohort 注册 UV</dt><dd>{integer(cell.registerUsers)}</dd></div>
+      <div><dt>Cohort D0 注册 UV</dt><dd>{integer(cell.registerUsers)}</dd></div>
     </dl>
     {comparable&&<p className="op-cohort-boundary">按本窗口累计 GMV 对比获客成本，未扣除其他成本。</p>}
   </div>;
@@ -132,9 +132,9 @@ export function AdsDashboard({data,tableData,detailRequest,tableWeeks,dateRange,
 
   return <div className="op-dashboard op-ads-dashboard">
     <div className="op-comparison-label"><span>所选范围 {comparisonRange(top.selected.map(p=>p.period),dateRange?.startDate)}</span><span>{adsComparisonLabel(top)}</span><Definition>卡片主值为所选范围日均；变化率仅比较存在前移 7 天数据的匹配日期，与前移日期分别取日均。下方国家表使用独立选择的业务周，不与卡片涨幅混用。</Definition></div><div className="op-stats">{stats.map((s,i)=><AdsMetricCard key={s.label} {...s} controls={i===3?<Picker label="ROAS 回收窗口" value={horizon} onChange={setHorizon} items={['D0','D7','D30'].map(value=>({value,label:value}))}/>:undefined}/>)}</div>
-    <section className="op-panel"><header className="op-heading"><h2>注册 Cohort · {cohortLabel}</h2><Picker label="Cohort 指标" value={cohortMetric} onChange={setCohortMetric} items={[{value:'ltv',label:'LTV'},{value:'roas',label:'ROAS'}]}/></header>
+    <section className="op-panel"><header className="op-heading"><h2>投放 Cohort · {cohortLabel}</h2><Picker label="Cohort 指标" value={cohortMetric} onChange={setCohortMetric} items={[{value:'ltv',label:'LTV'},{value:'roas',label:'ROAS'}]}/></header>
       {activeCohort&&activeCell&&<CohortDiagnosis period={activeCohort.key} label={activeCohort.label} cell={activeCell} asOf={asOf}/>}
-      {cohortRows.length?<div className="op-table-scroll op-cohort-scroll"><table className="op-matrix"><thead><tr><th>注册日期</th>{['D0','D14','D30','D60','D90','D180'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{cohortRows.map(row=><tr key={row.key}><th>{row.label}</th>{row.values.map(c=>{
+      {cohortRows.length?<div className="op-table-scroll op-cohort-scroll"><table className="op-matrix"><thead><tr><th>投放日期</th>{['D0','D14','D30','D60','D90','D180'].map(h=><th key={h}>{h}</th>)}</tr></thead><tbody>{cohortRows.map(row=><tr key={row.key}><th>{row.label}</th>{row.values.map(c=>{
         const value=adsCohortValue(c,row.key,cohortMetric,asOf),level=value==null?null:Math.max(0,Math.min(1,value/maximum));
         return <td key={c.horizon}><button type="button" aria-label={cellText(row,c)} aria-pressed={cell?.cohort===row.key&&cell.horizon===c.horizon} onClick={()=>setCell(current=>current?.cohort===row.key&&current.horizon===c.horizon?null:{cohort:row.key,horizon:c.horizon})} style={level==null?undefined:{background:`color-mix(in srgb,#533afd ${6+level*49}%,white)`,color:'#0d253d'}}>{value==null?'—':cohortFormat(value)}</button></td>;
       })}</tr>)}</tbody></table></div>:<Empty>所选日期暂无 Cohort 数据</Empty>}

@@ -26,7 +26,7 @@ function fixture() {
     '0009_pollo_da_analytics.sql',
     '0010_pay_type_subscription_tier.sql',
     '0011_middle_table_dimensions.sql',
-    '0012_ads_daily.sql',
+    '0031_ads_delivery.sql',
     '0013_creation_chain.sql',
     '0015_payment_registration.sql',
     '0017_payment_sync_stage.sql',
@@ -109,8 +109,8 @@ test('stored coverage survives running, failed and cancelled syncs and remains d
       ['2026-11-02', 'app'],
     ])
       db.prepare(
-        `INSERT INTO pollo_da_ads_daily(period,week_start,week_end,platform,channel,country,cost_usd,impressions,clicks,register_user_cnt,gmv_d0,updated_at) VALUES(?,'2026-10-31','2026-11-06',?,'Google','US',1,1,1,1,1,0)`,
-      ).run(date, scope);
+        `INSERT INTO pollo_da_ads_delivery_daily(period,week_start,week_end,platform,channel,country,cost_usd,impressions,clicks,register_user_cnt,gmv_d0,updated_at) VALUES(?,'2026-10-31','2026-11-06',?,'Google','US',1,1,1,1,1,0)`,
+      ).run(date, scope.toUpperCase());
     for (const status of ['running', 'failed', 'cancelled']) {
       db.prepare('INSERT INTO sync_jobs VALUES(?,?,?)').run(status, '{}', '2026-11-09');
       assert.deepEqual(await request('data-coverage', { dataset: 'pay_type', platform: 'all' }), {

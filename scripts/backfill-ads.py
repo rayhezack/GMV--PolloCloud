@@ -1,163 +1,203 @@
-"""Backfill aggregated ad cohorts from MaxCompute into Pollo Cloud D1."""
+"""Validate a local delivery-day export, upload it to isolated D1, and reconcile.
+
+Extract with the shared production buildAdsSql through the device-bound warehouse
+helper (output_uri for complete JSONL). Never use a registration-day cached export.
+Remote mutations are confined to the delivery-day tables; the old ads table stays.
+"""
 import argparse
 import datetime as dt
-import decimal
-import importlib.util
+from decimal import Decimal
+import hashlib
 import json
-import pathlib
+from pathlib import Path
+import sqlite3
 import subprocess
 import time
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
-OUTPUT = ROOT / 'archives/ads-backfill.jsonl'
-SQL_BATCH = ROOT / 'archives/ads-backfill-batch.sql'
-HELPER = pathlib.Path.home() / '.codex/skills/aliyun-maxcompute-warehouse/scripts/maxcompute_query.py'
-spec = importlib.util.spec_from_file_location('warehouse', HELPER)
-warehouse = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(warehouse)
-COLUMNS = ['period', 'week_start', 'week_end', 'channel', 'country', 'platform', 'cost_usd',
-           'impressions', 'clicks', 'register_user_cnt', 'gmv_d0', 'gmv_d14', 'gmv_d30',
-           'gmv_d60', 'gmv_d90', 'gmv_d180', 'updated_at']
+ROOT = Path(__file__).resolve().parents[1]
+TABLE = 'pollo_da_ads_delivery_daily'
+SOURCE = 'mc_prd.ads_pollo_ad_attribution_delivery_daily_hip'
+COLUMNS = ['period', 'week_start', 'week_end', 'channel', 'country', 'platform',
+           'cost_usd', 'impressions', 'clicks', 'register_user_cnt', 'gmv_d0',
+           'gmv_d14', 'gmv_d30', 'gmv_d60', 'gmv_d90', 'gmv_d180', 'updated_at']
 METRICS = COLUMNS[6:-1]
 
 
 def remote(sql=None, file=None):
     command = ['pollocloud', 'db', 'execute', '--name', 'pollo-ai', '--json']
     command += ['--file', str(file)] if file else ['--command', sql]
-    result = subprocess.run(command, capture_output=True, text=True)
-    if result.returncode:
-        raise RuntimeError(result.stderr + result.stdout)
-    payload = json.loads(result.stdout[result.stdout.index('['):])
-    if not all(item['success'] for item in payload):
-        raise RuntimeError(payload)
-    return payload
+    for attempt in range(3):
+        result = subprocess.run(command, capture_output=True, text=True, timeout=120)
+        if result.returncode == 0:
+            payload = json.loads(result.stdout[result.stdout.index('['):])
+            if all(item.get('success') for item in payload):
+                return [row for item in payload for row in item.get('results', [])]
+        if attempt == 2:
+            raise RuntimeError(result.stderr or result.stdout)
+        time.sleep(2 ** attempt)
 
 
-def literal(value):
+def quote(value):
     if value is None:
         return 'NULL'
-    if isinstance(value, (int, float)):
+    if isinstance(value, (int, float, Decimal)):
+        number = Decimal(str(value))
+        if not number.is_finite():
+            raise ValueError('Non-finite SQL number')
         return str(value)
     return "'" + str(value).replace("'", "''") + "'"
 
 
-def business_week(date):
-    start = date - dt.timedelta(days=(date.weekday() + 2) % 7)
-    return str(start), str(start + dt.timedelta(days=6))
+def signature_query(start, end):
+    fields = ','.join(f'SUM({field}) AS {field}' for field in METRICS)
+    return f"SELECT period,platform,COUNT(*) AS n,{fields} FROM {TABLE} WHERE period BETWEEN {quote(start)} AND {quote(end)} GROUP BY period,platform ORDER BY period,platform"
 
 
-def extract(start, end):
-    OUTPUT.parent.mkdir(parents=True, exist_ok=True)
-    week = "CAST(DATEADD(CAST(stat_date AS DATETIME), -CAST(PMOD(WEEKDAY(CAST(stat_date AS DATETIME)) + 2, 7) AS BIGINT), 'dd') AS DATE)"
-    sql = f"""SELECT CAST(stat_date AS DATE) AS period, {week} AS week_start,
-      DATE_ADD({week}, 6) AS week_end, UPPER(ad_platform) AS channel,
-      UPPER(country) AS country, UPPER(source_end) AS platform,
-      SUM(COALESCE(cost_usd,0)) AS cost_usd,
-      SUM(COALESCE(impressions,0)) AS impressions,
-      SUM(COALESCE(clicks,0)) AS clicks,
-      SUM(COALESCE(cohort_user_cnt,0)) AS register_user_cnt,
-      SUM(COALESCE(gmv_usd_d0,0)) AS gmv_d0,
-      SUM(gmv_usd_d14) AS gmv_d14, SUM(gmv_usd_d30) AS gmv_d30,
-      SUM(gmv_usd_d60) AS gmv_d60, SUM(gmv_usd_d90) AS gmv_d90,
-      SUM(gmv_usd_d180) AS gmv_d180
-    FROM mc_prd.ads_pollo_ad_attribution_daily_dip
-    WHERE p_date BETWEEN '{start:%Y%m%d}' AND '{end:%Y%m%d}'
-      AND stat_date BETWEEN CAST(TO_DATE('{start:%Y%m%d}', 'yyyymmdd') AS DATE)
-                        AND CAST(TO_DATE('{end:%Y%m%d}', 'yyyymmdd') AS DATE)
-      AND product_type='ALL' AND is_first_purchase='汇总'
-    GROUP BY stat_date, UPPER(ad_platform), UPPER(country), UPPER(source_end)"""
-    client = warehouse.get_odps(argparse.Namespace(access_id=None, secret=None, project=None, endpoint=None))
-    instance = client.execute_sql(sql, hints={'odps.sql.type.system.odps2': 'true'})
-    print('MaxCompute instance', instance.id, flush=True)
-    count = 0
-    with OUTPUT.open('w') as output, instance.open_reader(tunnel=True) as reader:
-        names = [column.name.lower() for column in reader.schema.columns]
-        for record in reader:
-            row = dict(zip(names, record.values))
-            for key, value in row.items():
-                if isinstance(value, (dt.date, dt.datetime)):
-                    row[key] = str(value)[:10]
-                elif isinstance(value, decimal.Decimal):
-                    row[key] = float(value)
-            output.write(json.dumps(row, ensure_ascii=False) + '\n')
-            count += 1
-    print('extracted', count, 'rows', flush=True)
-
-
-def validated_rows(start, end):
-    dates = set()
-    keys = set()
-    rows = []
-    for line in OUTPUT.open():
+def prepare(args):
+    directory = args.directory
+    if not args.source:
+        raise ValueError('--source must be a complete warehouse JSONL export')
+    digest = hashlib.sha256(args.source.read_bytes()).hexdigest()
+    manifest_file = directory / 'manifest.json'
+    if manifest_file.exists():
+        previous = json.loads(manifest_file.read_text())
+        if previous['sourceSha256'] != digest:
+            raise ValueError('Export changed; use a new evidence directory')
+        print('Local validation already prepared', flush=True)
+        return
+    directory.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(directory / 'verified.sqlite')
+    db.executescript((ROOT / 'db/0031_ads_delivery.sql').read_text())
+    statement = f"INSERT INTO {TABLE} ({','.join(COLUMNS)}) VALUES ({','.join('?' for _ in COLUMNS)})"
+    stamp = int(time.time() * 1000)
+    keys, dates, totals, count, advertised_counts = set(), set(), {}, 0, set()
+    db.execute('BEGIN')
+    for line in args.source.open():
         row = json.loads(line)
         date = dt.date.fromisoformat(row['period'])
-        assert start <= date <= end, ('date outside range', date)
-        assert (row['week_start'], row['week_end']) == business_week(date), ('business week', row)
-        key = (row['period'], row['channel'], row['country'], row['platform'])
-        assert all(key) and key not in keys, ('duplicate or null grain', key)
+        if not args.start <= date <= args.end:
+            raise ValueError(('Unexpected date', date))
+        week = date - dt.timedelta(days=(date.weekday() + 2) % 7)
+        if (row['week_start'], row['week_end']) != (str(week), str(week + dt.timedelta(days=6))):
+            raise ValueError(('Invalid business week', date))
+        key = tuple(row[field] for field in ['period', 'channel', 'country', 'platform'])
+        if not all(key) or key in keys or row['platform'] not in ['WEB', 'APP']:
+            raise ValueError(('Duplicate/invalid key', key))
         keys.add(key)
-        for metric in METRICS[:5]:
-            assert row[metric] is not None and row[metric] >= 0, ('required metric', metric, key)
         dates.add(date)
-        rows.append(row)
-    expected = {start + dt.timedelta(days=offset) for offset in range((end - start).days + 1)}
-    assert dates == expected, ('missing dates', sorted(expected - dates))
-    return rows
+        advertised_counts.add(int(row['source_row_count']))
+        for index, field in enumerate(METRICS):
+            value = row[field]
+            if value is None:
+                if index <= 4:
+                    raise ValueError(('Missing required metric', field, key))
+            else:
+                number = Decimal(str(value))
+                if not number.is_finite() or number < 0:
+                    raise ValueError(('Invalid metric', field, key))
+                totals[field] = totals.get(field, Decimal(0)) + number
+        db.execute(statement, [row[field] for field in COLUMNS[:-1]] + [stamp])
+        count += 1
+    expected_dates = {args.start + dt.timedelta(days=i) for i in range((args.end - args.start).days + 1)}
+    if dates != expected_dates or advertised_counts != {count}:
+        raise ValueError(('Incomplete source export', count, advertised_counts, expected_dates - dates))
+    db.commit()
+    signatures = [dict(zip([c[0] for c in cursor.description], row)) for cursor in [db.execute(signature_query(str(args.start), str(args.end)))] for row in cursor]
+    sql_directory = directory / 'upload'
+    sql_directory.mkdir(exist_ok=True)
+    files, pending, file_size = [], [], 0
 
-
-def backfill(start, end):
-    if not OUTPUT.exists():
-        extract(start, end)
-    rows = validated_rows(start, end)
-    remote('CREATE TABLE IF NOT EXISTS pollo_da_ads_backfill_stage AS SELECT * FROM pollo_da_ads_daily WHERE 0')
-    remote(f"DELETE FROM pollo_da_ads_backfill_stage WHERE period BETWEEN '{start}' AND '{end}'")
-    header = 'INSERT INTO pollo_da_ads_backfill_stage (' + ','.join(COLUMNS) + ') VALUES '
-    batch = []
-    size = 0
-    statements = []
-    file_size = 0
-
-    def flush_file():
-        nonlocal statements, file_size
-        if statements:
-            SQL_BATCH.write_text('\n'.join(statements))
-            remote(file=SQL_BATCH)
-            statements, file_size = [], 0
-
-    def flush_statement():
-        nonlocal batch, size, file_size
-        if not batch:
+    def flush():
+        nonlocal pending, file_size
+        if not pending:
             return
-        statement = header + ','.join(batch) + ';'
-        statements.append(statement)
-        file_size += len(statement.encode())
-        batch, size = [], 0
-        if file_size >= 700000:
-            flush_file()
+        name = f'{len(files):04d}.sql'
+        body = '\n'.join(pending) + '\n'
+        (sql_directory / name).write_text(body)
+        files.append({'file': name, 'sha256': hashlib.sha256(body.encode()).hexdigest()})
+        pending, file_size = [], 0
 
-    for row in rows:
-        values = '(' + ','.join(literal(row.get(column) if column != 'updated_at' else int(time.time() * 1000)) for column in COLUMNS) + ')'
-        if size + len(values.encode()) > 30000:
-            flush_statement()
-        batch.append(values)
-        size += len(values.encode())
-    flush_statement()
-    flush_file()
-    staged = remote(f"SELECT COUNT(*) n, COUNT(DISTINCT period) days FROM pollo_da_ads_backfill_stage WHERE period BETWEEN '{start}' AND '{end}'")[0]['results'][0]
-    assert staged['n'] == len(rows) and staged['days'] == (end - start).days + 1, staged
-    activate = f"""DELETE FROM pollo_da_ads_daily WHERE period BETWEEN '{start}' AND '{end}';
-    INSERT INTO pollo_da_ads_daily SELECT * FROM pollo_da_ads_backfill_stage WHERE period BETWEEN '{start}' AND '{end}';
-    DELETE FROM pollo_da_ads_backfill_stage WHERE period BETWEEN '{start}' AND '{end}';"""
-    remote(activate)
-    actual = remote(f"SELECT COUNT(*) n, COUNT(DISTINCT period) days FROM pollo_da_ads_daily WHERE period BETWEEN '{start}' AND '{end}'")[0]['results'][0]
-    assert actual['n'] == len(rows) and actual['days'] == (end - start).days + 1, actual
-    print('remote backfill verified', actual, flush=True)
+    # A whole date stays in a single D1 batch, preserving per-date atomic publication.
+    for day in sorted(dates):
+        statements = [f'DELETE FROM {TABLE} WHERE period={quote(day)};']
+        values, size = [], 0
+        for row in db.execute(f"SELECT {','.join(COLUMNS)} FROM {TABLE} WHERE period=? ORDER BY channel,country,platform", [str(day)]):
+            item = '(' + ','.join(quote(value) for value in row) + ')'
+            if size + len(item.encode()) > 30000 and values:
+                statements.append(f"INSERT INTO {TABLE} ({','.join(COLUMNS)}) VALUES " + ','.join(values) + ';')
+                values, size = [], 0
+            values.append(item)
+            size += len(item.encode())
+        if values:
+            statements.append(f"INSERT INTO {TABLE} ({','.join(COLUMNS)}) VALUES " + ','.join(values) + ';')
+        day_body = '\n'.join(statements)
+        if file_size + len(day_body.encode()) > 450000:
+            flush()
+        pending.extend(statements)
+        file_size += len(day_body.encode())
+    flush()
+    db.close()
+    manifest = {'warehouseSource': SOURCE, 'target': TABLE, 'dateBasis': 'delivery_date', 'registrationBasis': 'D0',
+                'start': str(args.start), 'end': str(args.end), 'rows': count, 'days': len(dates),
+                'sourceSha256': digest, 'preparedAt': stamp, 'totals': {k: str(v) for k, v in totals.items()},
+                'signatures': signatures, 'uploadFiles': files}
+    manifest_file.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
+    print(json.dumps({'rows': count, 'days': len(dates), 'files': len(files), 'sha256': digest}), flush=True)
+
+
+def upload(args):
+    manifest = json.loads((args.directory / 'manifest.json').read_text())
+    remote(file=ROOT / 'db/0031_ads_delivery.sql')
+    checkpoint_file = args.directory / 'uploaded.json'
+    checkpoint = json.loads(checkpoint_file.read_text()) if checkpoint_file.exists() else {}
+    for i, entry in enumerate(manifest['uploadFiles']):
+        file = args.directory / 'upload' / entry['file']
+        if hashlib.sha256(file.read_bytes()).hexdigest() != entry['sha256']:
+            raise ValueError('Upload artifact changed')
+        if checkpoint.get(entry['file']) == entry['sha256']:
+            continue
+        remote(file=file)
+        checkpoint[entry['file']] = entry['sha256']
+        checkpoint_file.write_text(json.dumps(checkpoint, indent=2) + '\n')
+        print(f"Uploaded {i + 1}/{len(manifest['uploadFiles'])} batches", flush=True)
+
+
+def verify(args):
+    manifest = json.loads((args.directory / 'manifest.json').read_text())
+    actual = remote(signature_query(manifest['start'], manifest['end']))
+    expected = {(r['period'], r['platform']): r for r in manifest['signatures']}
+    observed = {(r['period'], r['platform']): r for r in actual}
+    if set(expected) != set(observed):
+        raise ValueError('Remote dates/platforms do not match local source')
+    max_difference = Decimal(0)
+    for key, row in expected.items():
+        other = observed[key]
+        if row['n'] != other['n']:
+            raise ValueError(('Remote row count mismatch', key))
+        for metric in METRICS:
+            x, y = row[metric], other[metric]
+            if x is None or y is None:
+                if x != y:
+                    raise ValueError(('NULL mismatch', key, metric))
+            else:
+                difference = abs(Decimal(str(x)) - Decimal(str(y)))
+                max_difference = max(max_difference, difference)
+                if difference > Decimal('0.00001'):
+                    raise ValueError(('Remote aggregate mismatch', key, metric, difference))
+    metadata = [1, SOURCE, 'delivery_date', 'D0', manifest['start'], manifest['end'], manifest['rows'], manifest['sourceSha256'], int(time.time() * 1000)]
+    remote('INSERT OR REPLACE INTO pollo_da_ads_delivery_import VALUES (' + ','.join(quote(x) for x in metadata) + ')')
+    result = {'verified': True, 'rows': sum(r['n'] for r in actual), 'dayPlatformGroups': len(actual),
+              'metricsPerGroup': len(METRICS), 'maxNumericDifference': str(max_difference), 'warehouseSource': SOURCE}
+    (args.directory / 'remote-verification.json').write_text(json.dumps(result, ensure_ascii=False, indent=2) + '\n')
+    print(json.dumps(result), flush=True)
 
 
 if __name__ == '__main__':
-    parser = argparse.ArgumentParser()
-    parser.add_argument('--start', default='2026-01-01')
-    parser.add_argument('--end', default='2026-11-03')
-    args = parser.parse_args()
-    OUTPUT = ROOT / f'archives/ads-backfill-{args.start}-{args.end}.jsonl'
-    backfill(dt.date.fromisoformat(args.start), dt.date.fromisoformat(args.end))
+    parser = argparse.ArgumentParser(__doc__)
+    parser.add_argument('command', choices=['prepare', 'upload', 'verify'])
+    parser.add_argument('--directory', required=True, type=Path)
+    parser.add_argument('--source', type=Path)
+    parser.add_argument('--start', type=dt.date.fromisoformat, default=dt.date(2026, 1, 1))
+    parser.add_argument('--end', type=dt.date.fromisoformat, default=dt.date(2026, 11, 30))
+    arguments = parser.parse_args()
+    {'prepare': prepare, 'upload': upload, 'verify': verify}[arguments.command](arguments)

@@ -13,7 +13,7 @@ export function coverageQuery(
   const conditions: string[] = [];
   const binds: unknown[] = [];
   if (dataset === 'ads') {
-    table = 'pollo_da_ads_daily';
+    table = 'pollo_da_ads_delivery_daily';
     if (platform !== 'all') {
       conditions.push('LOWER(platform)=?');
       binds.push(platform);

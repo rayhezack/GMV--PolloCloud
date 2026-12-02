@@ -11,7 +11,7 @@ test('actual Worker collector executes its SQL against SQLite and reads the publ
     CREATE TABLE pollo_da_fact_rows(period TEXT,week_start TEXT,platform TEXT,platform_type TEXT,dataset TEXT,dataset_kind TEXT,attribution_type TEXT,pay_category TEXT,pay_type TEXT,gmv_usd REAL,expire_user_cnt REAL,renew_user_cnt REAL,renew_amount_usd REAL);
     CREATE TABLE pollo_da_chain_funnel(period TEXT,week_start TEXT,platform TEXT,device_type TEXT,country_tier TEXT,user_lifecycle TEXT,creation_cnt_30d_label TEXT,active_uv REAL,paywall_expose_uv REAL,paywall_submit_uv REAL,pay_uv REAL,gmv_usd REAL);
     CREATE TABLE pollo_da_chain_breakdown(period TEXT,week_start TEXT,platform TEXT,country_tier TEXT,user_lifecycle TEXT,breakdown_type TEXT,breakdown_value TEXT,expose_uv REAL,submit_uv REAL,pay_uv REAL,gmv_usd REAL);
-    CREATE TABLE pollo_da_ads_daily(period TEXT,week_start TEXT,platform TEXT,country TEXT,channel TEXT,cost_usd REAL,impressions REAL,clicks REAL,register_user_cnt REAL);
+    CREATE TABLE pollo_da_ads_delivery_daily(period TEXT,week_start TEXT,platform TEXT,country TEXT,channel TEXT,cost_usd REAL,impressions REAL,clicks REAL,register_user_cnt REAL);
     CREATE TABLE pollo_da_creation_overall_daily(period TEXT,week_start TEXT,platform_type TEXT,creation_task_cnt REAL,valid_creation_task_cnt REAL,creation_user_cnt REAL,success_task_cnt REAL,success_output_cnt REAL,adopted_task_cnt REAL,adopted_output_cnt REAL,d3_creation_user_cnt REAL,d7_creation_user_cnt REAL,d30_creation_user_cnt REAL);
     CREATE TABLE product_action_sync_state(id INTEGER,active_snapshot TEXT,synced_at INTEGER,last_error TEXT);
     CREATE TABLE pollo_da_product_action_details(snapshot_id TEXT,source_record_id TEXT,fields_json TEXT);
@@ -26,7 +26,7 @@ test('actual Worker collector executes its SQL against SQLite and reads the publ
     insert('pollo_da_fact_rows',[day,week,'web','WEB','renewal','daily',null,null,null,null,100,20,20]);
     insert('pollo_da_chain_funnel',[day,week,'web','web','T1','NEW','create_cnt_30d_0',100,50,20,10,gmv]);
     for(const [kind,value] of [['EXPOSE_TYPE','active'],['EXPOSE_REASON','product_design'],['SUBMIT_CHANNEL','stripe']])insert('pollo_da_chain_breakdown',[day,week,'web','T1','NEW',kind,value,50,20,10,gmv]);
-    insert('pollo_da_ads_daily',[day,week,'WEB','US','test',10,1000,100,10]);
+    insert('pollo_da_ads_delivery_daily',[day,week,'WEB','US','test',10,1000,100,10]);
     const creation=[day,week,'WEB',10,8,5,6,6,2,2,3,null,null];
     insert('pollo_da_creation_overall_daily',creation);insert('pollo_da_creation_function_daily',[...creation,'functionA']);
   }
@@ -50,7 +50,7 @@ test('actual Worker collector executes its SQL against SQLite and reads the publ
     assert.equal(context.evidence.revenue.items.find(r=>r.key==='API').current,5);
     assert.equal(context.evidence.productActions.complete,true);assert.equal(calls.length,0);
     assert.equal(context.evidence.productActions.eligible.length,1);assert.match(context.evidence.productActions.excluded[0].reason,/端未知/);
-    assert.ok(sql.some(s=>s.includes('product_action_sync_state')));assert.equal(sql.filter(s=>/pollo_da_ads_daily/.test(s)).length,1);
+    assert.ok(sql.some(s=>s.includes('product_action_sync_state')));assert.equal(sql.filter(s=>/pollo_da_ads_delivery_daily/.test(s)).length,1);
     assert.equal(context.evidence.checks.filter(c=>!c.passed).length,0);
     assert.equal(context.evidence.compatibilityTables,undefined);
     assert.equal(context.tables,undefined);

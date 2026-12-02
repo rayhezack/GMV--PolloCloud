@@ -5270,21 +5270,21 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </g>
 
         <!-- Components -->
-        <g id="node-operations-0-0" data-node-id="operations-0-0" data-node-label="注册 cohort ADS" tabindex="0" role="button" aria-label="聚焦注册 cohort ADS，ads_pollo_ad_attribution_daily_dip, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="ads_pollo_ad_attribution_daily_dip" data-node-tag="MaxCompute" data-node-context="架构组件">
-          <title>注册 cohort ADS · ads_pollo_ad_attribution_daily_dip · 架构组件 · MaxCompute</title>
+        <g id="node-operations-0-0" data-node-id="operations-0-0" data-node-label="投放日 cohort ADS" tabindex="0" role="button" aria-label="聚焦投放日 cohort ADS，ads_pollo_ad_attribution_delivery_daily_hip, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="ads_pollo_ad_attribution_delivery_daily_hip" data-node-tag="MaxCompute" data-node-context="架构组件">
+          <title>投放日 cohort ADS · ads_pollo_ad_attribution_delivery_daily_hip · 架构组件 · MaxCompute</title>
           <rect x="40" y="40" width="320" height="170" rx="8" class="c-mask"/>
           <rect x="40" y="40" width="320" height="170" rx="8" class="c-database" data-animate="node" style="--step:0" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(46 46) scale(0.6875)">
             <ellipse cx="8" cy="4" rx="5" ry="2"/>
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
-          <text data-node-label="" data-detail-anchor="" x="200" y="123" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">注册 cohort ADS</text>
-        <text data-detail="context" x="200" y="139" class="t-muted" font-size="9" text-anchor="middle">ads_pollo_ad_attribution_daily_dip</text>
+          <text data-node-label="" data-detail-anchor="" x="200" y="123" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">投放日 cohort ADS</text>
+        <text data-detail="context" x="200" y="139" class="t-muted" font-size="9" text-anchor="middle">ads_pollo_ad_attribution_delivery_daily_hip</text>
         <text data-detail="fine" x="200" y="202" class="t-database" font-size="7" text-anchor="middle">MaxCompute</text>
         </g>
 
-        <g id="node-operations-0-1" data-node-id="operations-0-1" data-node-label="D1 · 分析事实" tabindex="0" role="button" aria-label="聚焦D1 · 分析事实，pollo_da_ads_daily, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="pollo_da_ads_daily" data-node-tag="同步校验后写入" data-node-context="架构组件">
-          <title>D1 · 分析事实 · pollo_da_ads_daily · 架构组件 · 同步校验后写入</title>
+        <g id="node-operations-0-1" data-node-id="operations-0-1" data-node-label="D1 · 分析事实" tabindex="0" role="button" aria-label="聚焦D1 · 分析事实，pollo_da_ads_delivery_daily, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="pollo_da_ads_delivery_daily" data-node-tag="同步校验后写入" data-node-context="架构组件">
+          <title>D1 · 分析事实 · pollo_da_ads_delivery_daily · 架构组件 · 同步校验后写入</title>
           <rect x="490" y="40" width="280" height="170" rx="8" class="c-mask"/>
           <rect x="490" y="40" width="280" height="170" rx="8" class="c-database" data-animate="node" style="--step:1" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(496 46) scale(0.6875)">
@@ -5292,7 +5292,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="630" y="123" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">D1 · 分析事实</text>
-        <text data-detail="context" x="630" y="139" class="t-muted" font-size="9" text-anchor="middle">pollo_da_ads_daily</text>
+        <text data-detail="context" x="630" y="139" class="t-muted" font-size="9" text-anchor="middle">pollo_da_ads_delivery_daily</text>
         <text data-detail="fine" x="630" y="202" class="t-database" font-size="7" text-anchor="middle">同步校验后写入</text>
         </g>
 
@@ -5562,7 +5562,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
           <h3>口径边界</h3>
         </div>
         <ul>
-          <li>广告按注册日 cohort 计算回收；未成熟窗口可能为部分累计值，周比较只使用完整成熟 cohort。</li>
+          <li>广告按投放日 cohort 计算回收，分母为 D0 注册人数；未成熟窗口可能为部分累计值，周比较只使用完整成熟 cohort。</li>
           <li>动作是同步快照，作为诊断证据，不参与 GMV 加总，也不能直接证明因果。</li>
         </ul>
       </div>

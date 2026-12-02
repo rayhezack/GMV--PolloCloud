@@ -2,7 +2,7 @@
 
 以下是当前代码的读取链路；MaxCompute 上游表由同步 SQL 读取，D1 表由 Worker API 聚合。`all`、`web`、`app` 是端口筛选，不能把 `all` 与子端口再次相加。业务周为周六至周五，周日均使用实际可比日期数。
 
-血缘入口：`client/public/data-lineage.html`，四个主题的交互图位于 `client/public/lineage/`；可在「数据与口径 → 图表血缘」直接切换，也可全屏探索。展示代码中实际表名、落库表和消费接口；搜索、节点聚焦、关系追踪与源码定位由 Archify 3.2 提供。图的箭头统一表示数据从上游流向消费者；细节参见节点与下表。图按当前 SQL 消费依赖绘制，不声称已经验证数仓 ADS 自身未提供的更上游建模链路。规格与校验凭据位于 `.archify/lineage-20261111/`，源码证据固定至图中声明的 Git 提交。
+血缘入口：`client/public/data-lineage.html`，四个主题的交互图位于 `client/public/lineage/`；可在「数据与口径 → 图表血缘」直接切换，也可全屏探索。展示代码中实际表名、落库表和消费接口；搜索、节点聚焦、关系追踪与源码定位由 Archify 3.2 提供。图的箭头统一表示数据从上游流向消费者；细节参见节点与下表。图按当前 SQL 消费依赖绘制，不声称已经验证数仓 ADS 自身未提供的更上游建模链路。投放主题规格与更新凭据见 `client/public/lineage/operations.spec.json` 和 `operations.delivery.json`；本次按 2026-12-02 确认的投放日数据源更新。
 
 | 页面 / 图表 | MaxCompute 上游 | D1 落表与读取接口 | 口径边界 |
 | --- | --- | --- | --- |
@@ -13,8 +13,8 @@
 | 自动续订到期 cohort 及驱动 | `ads_pollo_renewal_cohort_dip` | `pollo_da_fact_rows`（`renewal`）→ `/api/dashboard/attributions?dimension=chain&chainType=renewal` | 到期日期归组；plan_tier为到期时的原订阅档位（用户2026-11-09确认），Ultra/Pro/Lite可与支付结果同名类型对应分析。两来源金额、因子贡献分别计算，不换算影响；其他类型未确认时不自行映射。 |
 | 创作指标卡、创作趋势、功能表现（日 / 周） | `ads_pollo_creation_function_chain_daily_dip` | `pollo_da_creation_overall_daily`、`pollo_da_creation_function_daily` → `/api/dashboard/creative-overview` | 源表 `creation_mode=user_type=pay_gmv_usd_30d='汇总'` 为整体，非汇总为功能明细；功能用户跨功能不可简单求和。此 Tab 不展示源表 `gmv_usd`。 |
 | 创作分层、创作渗透率与人均创作任务 | `ods_pollo_log_event_dip`、`dwd_video_pollo_video_generate_record_dfp` | `pollo_da_fact_rows`（`creative`）→ `/api/dashboard/attributions?dimension=creative`；整体活跃 UV 也接入 `creative-overview` | 活跃人群与近 30 日创作次数分层；渗透率的分子、分母必须同一活跃人群。 |
-| 投放指标卡、国家周对比、渠道分析 | `ads_pollo_ad_attribution_daily_dip` | `pollo_da_ads_daily` → `/api/dashboard/ads-overview` | 展示点击、成本、展示、注册与回收；国家表按所选指标分析周的绝对日均值降序，不按变化量排序。 |
-| 投放注册 Cohort LTV / ROAS / CAC | `ads_pollo_ad_attribution_daily_dip` | `pollo_da_ads_daily` → `/api/dashboard/ads-overview` 的 `cohortMatrix` | 以获客注册日归组，`LTV=该 cohort 累计 GMV/注册 UV`，`CAC=该 cohort 广告成本/注册 UV`；未成熟或缺失的回收窗口为空，不补零。 |
+| 投放指标卡、国家周对比、渠道分析 | `ads_pollo_ad_attribution_delivery_daily_hip` | `pollo_da_ads_delivery_daily` → `/api/dashboard/ads-overview` | 展示点击、成本、展示、注册与回收；国家表按所选指标分析周的绝对日均值降序，不按变化量排序。 |
+| 投放日 Cohort LTV / ROAS / CAC | `ads_pollo_ad_attribution_delivery_daily_hip` | `pollo_da_ads_delivery_daily` → `/api/dashboard/ads-overview` 的 `cohortMatrix` | Web 按首次访问日（无法回连时用注册日）、App 按首次安装日归组；注册数取 `reg_user_cnt_d0`，`LTV=投放日起累计 GMV/D0注册人数`，`CAC=投放日广告成本/D0注册人数`；未成熟或缺失的回收窗口为空，不补零。 |
 | GMV 异动提醒与产品动作查询 | 支付结果、链路源表；飞书 Base 产品动作 | `pollo_da_fact_rows_read` 的总 GMV → 异动接口；链路/续订日期用于共同覆盖检查；`pollo_da_product_actions`、`pollo_da_product_action_details` → `/api/dashboard/product-actions` | 大盘、Web、App 各自以最近 12 个完整业务周的每日 GMV 计算历史变化率；较前一日、上周同日各自使用 max(P95, 10%) / min(P5, -10%)，任一触发即异动。10% 是最低门槛，不是固定阈值。日历、折线红圈和右侧线索只显示所选端的真实触发，汇总陪同诊断不是额外的触发信号。产品动作不计入 GMV，也不代表因果归因。 |
 
 ## 创作 GMV 差异的核查

@@ -4,14 +4,21 @@
   "status": "current",
   "command": "deliver",
   "type": "architecture",
-  "input": "/Users/ray/.codex/visualizations/2026/11/09/01a1be99-070c-7c31-93d9-89c5b9e3702f/gmv-daily-rail/.archify/lineage-20261111/operations.json",
-  "output": "/Users/ray/.codex/visualizations/2026/11/09/01a1be99-070c-7c31-93d9-89c5b9e3702f/gmv-daily-rail/client/public/lineage/operations.html",
+  "input": "client/public/lineage/operations.spec.json",
+  "output": "client/public/lineage/operations.html",
   "specification": {
-    "sha256": "3deeb2ba189ba12553660ab43ac40ac6a6c10d0347743083d00dd5818b04fca6",
-    "bytes": 3990
+    "sha256": "09fb82978b007953b1f5ae2579570a5ce7b5a5ae76b8ff728912c47f1d82c423",
+    "bytes": 4039
   },
   "artifact": {
-    "sha256": "d797a8dcad38278f243a3ef59c8940ac75d3d55027ce3fd5e48f5134bc9bc092",
-    "bytes": 817628
+    "sha256": "7aeadc0465a5f7553a29f72a33a8c4e2b539731e61ae4f742bb32c1c5fc29d9c",
+    "bytes": 817736
+  },
+  "sourceUpdate": {
+    "date": "2026-12-02",
+    "warehouseSource": "mc_prd.ads_pollo_ad_attribution_delivery_daily_hip",
+    "d1Source": "pollo_da_ads_delivery_daily",
+    "dateBasis": "delivery_date",
+    "registrationBasis": "D0"
   }
 }

@@ -23,6 +23,8 @@ import { GMV_ATTRIBUTION_TYPES, type GmvAttributionType, type PaymentAnalysisRes
 import { AnalyticsClient, type AnalyticsBinding } from '../server/modules/analytics/analytics.client';
 import { buildDatasetSql, type DatasetKind } from '../server/modules/maxcompute/sql-templates';
 import { buildAdsSql } from '../server/modules/maxcompute/ads-sql';
+import { adsCompleteDate, adsRefreshRanges } from '../shared/ads-source.ts';
+import { adsRowsByDate, publishAdsRows } from './ads-store.ts';
 import { buildCreationChainSql, type CreationChainKind } from '../server/modules/maxcompute/creation-chain-sql';
 import { buildChainFunnelSql } from '../server/modules/maxcompute/chain-funnel-sql';
 import { buildPaymentRegistrationSql } from '../server/modules/maxcompute/payment-registration-sql';
@@ -1803,8 +1805,8 @@ async function adsOverview(env: Env, request: Request): Promise<Response> {
     const binds: unknown[] = [startDate, endDate];
     if (platform !== 'all') { conditions.push('LOWER(platform) = ?'); binds.push(platform); }
     const [rows, watermark] = await Promise.all([
-      queryRows(env, `SELECT period, week_start, channel, country, platform, cost_usd, impressions, clicks, register_user_cnt, gmv_d0, gmv_d14, gmv_d30, gmv_d60, gmv_d90, gmv_d180 FROM pollo_da_ads_daily WHERE ${conditions.join(' AND ')} ORDER BY period`, ...binds),
-      queryRows(env, `SELECT MAX(period) AS observed_through FROM pollo_da_ads_daily${platform !== 'all' ? ' WHERE LOWER(platform) = ?' : ''}`, ...(platform !== 'all' ? [platform] : [])),
+      queryRows(env, `SELECT period, week_start, channel, country, platform, cost_usd, impressions, clicks, register_user_cnt, gmv_d0, gmv_d14, gmv_d30, gmv_d60, gmv_d90, gmv_d180 FROM pollo_da_ads_delivery_daily WHERE ${conditions.join(' AND ')} ORDER BY period`, ...binds),
+      queryRows(env, `SELECT MAX(period) AS observed_through FROM pollo_da_ads_delivery_daily${platform !== 'all' ? ' WHERE LOWER(platform) = ?' : ''}`, ...(platform !== 'all' ? [platform] : [])),
     ]);
     if (!rows.length) return json(unavailable());
     const asOf = asText(watermark[0]?.observed_through);
@@ -1860,7 +1862,7 @@ async function adsOverview(env: Env, request: Request): Promise<Response> {
     });
     return json({
       ready: true,
-      source: 'pollo_da_ads_daily',
+      source: 'pollo_da_ads_delivery_daily',
       comparison: { baselinePeriod, analysisPeriod, periodDays: currentDays, baselinePeriodDays: baselineDays, analysisPeriodDays: currentDays },
       totals: { current: adsAggregate(currentRows, asOf), baseline: adsAggregate(baselineRows, asOf) },
       channelDaily: [...groupRows(rows, 'channel')].map(([key, entries]) => { const daily = groupRows(entries, 'period'); return {key, label: key, trend: periodKeys.map(period => adsDailyPoint(period, daily.get(period) ?? [], asOf))}; }),
@@ -2332,10 +2334,11 @@ function dateRange(startDate: string, endDate: string) {
 }
 
 async function datasetMissingDates(env: Env, dataset: SyncDataset, latestDate: string | null, yesterday: string) {
+  if (dataset === 'ads') yesterday = adsCompleteDate();
   const startDate = latestDate ? shiftDate(latestDate, 1) : yesterday;
   if (startDate > yesterday) return [];
   if (dataset === 'creation_chain' || dataset === 'ads') {
-    const table = dataset === 'creation_chain' ? 'pollo_da_creation_overall_daily' : 'pollo_da_ads_daily';
+    const table = dataset === 'creation_chain' ? 'pollo_da_creation_overall_daily' : 'pollo_da_ads_delivery_daily';
     const rows = await queryRows(env, `SELECT DISTINCT period FROM ${table} WHERE period BETWEEN ? AND ?`, startDate, yesterday);
     const present = new Set(rows.map(row => asText(row.period)));
     return dateRange(startDate, yesterday).filter(date => !present.has(date));
@@ -2385,7 +2388,7 @@ async function syncPlan(env: Env, mode: SyncMode, requestedDatasets?: SyncDatase
     const alreadySynced = startDate === yesterday && missingItems.length === 0;
     const allDatasetDates = await Promise.all([
       ...SYNC_DATASETS.map(dataset => latestDailyPeriod(env, `${dataset}_daily` as DailySheet)),
-      ...['pollo_da_creation_overall_daily', 'pollo_da_ads_daily'].map(table =>
+      ...['pollo_da_creation_overall_daily', 'pollo_da_ads_delivery_daily'].map(table =>
         env.DB!.prepare(`SELECT MAX(period) AS latest FROM ${table}`).first<{latest:string|null}>().then(row => row?.latest ?? null)),
     ]);
     const datasetDates = await Promise.all([
@@ -2734,6 +2737,9 @@ async function createSyncRun(env: Env, request: Request, scheduledKey?: string) 
     if (!validDate(body.startDate) || !validDate(body.endDate) || body.startDate > body.endDate || body.endDate > yesterday) {
       return errorResponse('请选择已结束日期的有效区间，单日回刷请选择相同的起止日期', 400);
     }
+    if (requestedDatasets.includes('ads') && (body.startDate < '2026-01-01' || body.endDate > adsCompleteDate())) {
+      return errorResponse('付费广告仅支持2026年起、北京时间T-2及以前的完整投放日期', 400);
+    }
   }
   const active = await activeJob();
   if (active) {
@@ -2934,47 +2940,27 @@ async function runScheduledSync(env: Env, datasets: SyncDataset[], date?: string
   return !ownsRequestedDatasets && status.status==='success' ? {...status,status:'queued' as const} : status;
 }
 
-async function syncAdsDate(env: Env, date: string): Promise<number> {
+async function syncAdsRange(env: Env, start: string, end = start): Promise<number> {
   if (!env.DB?.batch) throw new Error('广告同步需要 D1 批量事务');
-  const payload = await new AnalyticsClient(env).executeCompleteSql(buildAdsSql(date));
-  const columns = payload.column_names.map(column => column.toLowerCase());
-  const required = ['period', 'week_start', 'week_end', 'channel', 'country', 'platform', 'cost_usd', 'impressions', 'clicks', 'register_user_cnt', 'gmv_d0', 'gmv_d14', 'gmv_d30', 'gmv_d60', 'gmv_d90', 'gmv_d180', 'source_row_count'];
-  if (required.some(column => !columns.includes(column))) throw new Error('广告查询结果缺少必要列');
-  if (!payload.rows.length) throw new Error(`广告 ${date} 返回空结果，已保留远程旧数据`);
-  const records = payload.rows.map(values => Object.fromEntries(columns.map((column, index) => [column, values[index]])));
-  const keys = new Set<string>();
-  const statements = [env.DB.prepare('DELETE FROM pollo_da_ads_daily WHERE period = ?').bind(date)];
-  const insert = `INSERT INTO pollo_da_ads_daily (${required.slice(0, -1).join(', ')}, updated_at) VALUES (${required.map(() => '?').join(', ')})`;
-  for (const row of records) {
-    const period = asText(row.period).slice(0, 10);
-    const key = [period, row.channel, row.country, row.platform].join('|');
-    if (period !== date || keys.has(key) || !row.channel || !row.country || !row.platform) throw new Error('广告结果日期或维度异常，已阻止写入');
-    keys.add(key);
-    const values = required.slice(0, -1).map(column => {
-      const value = row[column];
-      if (column === 'period' || column === 'week_start' || column === 'week_end') return asText(value).slice(0, 10);
-      if (['channel', 'country', 'platform'].includes(column)) return asText(value);
-      return value == null || value === '' ? null : Number(value);
-    });
-    if (values.slice(6, 11).some(value => value == null || !Number.isFinite(value as number)) || values.slice(11).some(value => value != null && !Number.isFinite(value as number))) throw new Error('广告结果含无效数值，已阻止写入');
-    statements.push(env.DB.prepare(insert).bind(...values, Date.now()));
-  }
-  await env.DB.batch(statements);
-  return records.length;
+  const payload = await new AnalyticsClient(env).executeCompleteSql(buildAdsSql(start, end));
+  return publishAdsRows(env.DB as Parameters<typeof publishAdsRows>[0], adsRowsByDate(payload, start, end));
+}
+
+async function syncAdsDate(env: Env, date: string): Promise<number> {
+  return syncAdsRange(env, date);
 }
 
 async function syncAdsRequest(env: Env, request: Request): Promise<Response> {
   const { date } = await request.json().catch(() => ({})) as { date?: string };
-  const yesterday = new Date(Date.now() + 8 * 3600000 - 86400000).toISOString().slice(0, 10);
-  if (!date || date > yesterday) return errorResponse('请选择已结束的广告统计日期');
+  if (!date || date > adsCompleteDate() || date < '2026-01-01') return errorResponse('请选择2026年起、北京时间T-2及以前的广告投放日期');
   const rowsSynced = await syncAdsDate(env, date);
   return json({ date, rowsSynced });
 }
 
 async function scheduledAdsSync(env: Env): Promise<Response> {
-  const yesterday = new Date(Date.now() + 8 * 3600000 - 86400000).toISOString().slice(0, 10);
+  const yesterday = adsCompleteDate();
   const dates = [...new Set([...Array.from({ length: 7 }, (_, offset) => shiftDate(yesterday, -offset)), ...[14, 30, 60, 90, 180].map(age => shiftDate(yesterday, -age))])];
-  const last = await queryRows(env, 'SELECT MAX(period) AS period FROM pollo_da_ads_daily');
+  const last = await queryRows(env, 'SELECT MAX(period) AS period FROM pollo_da_ads_delivery_daily');
   const next = shiftDate(asText(last[0]?.period) || shiftDate(yesterday, -1), 1);
   const candidates = [...new Set([...(next <= yesterday ? [next] : []), ...dates])];
   let date = '', attempt: number | null = null;
@@ -3135,9 +3121,9 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
   const day = new Date(Date.now()+8*3600000).toISOString().slice(0,10);
   if (start) {
     const date = shiftDate(day,-1);
-    const ads = [1,2,3,7,14,30,60,90,180].map(age=>shiftDate(date,-age));
+    const ads = adsRefreshRanges(day).map(range=>`ads:${range.start}:${range.end}`);
     const creation = [...new Set([...Array.from({length:4},(_,i)=>shiftDate(date,-i)),shiftDate(date,-7),shiftDate(date,-30)])];
-    const fresh: RefreshBatch = {day,tasks:['facts:'+LIGHT_SYNC_DATASETS.join(','),'actions',...(['pay_type','chain','creative'].map(d=>'facts:'+d)),...ads.filter(d=>d!==date).map(d=>'ads:'+d),...creation.filter(d=>d!==date).map(d=>'creation:'+d)],cursor:0,status:'running'};
+    const fresh: RefreshBatch = {day,tasks:['facts:'+LIGHT_SYNC_DATASETS.filter(dataset=>dataset!=='ads').join(','),'actions',...(['pay_type','chain','creative'].map(d=>'facts:'+d)),...ads,...creation.filter(d=>d!==date).map(d=>'creation:'+d)],cursor:0,status:'running'};
     // A delayed previous day must not make us miss today's 08:00 start. Manual
     // retries resume the failed cursor; already successful work is not restarted.
     await env.DB.prepare(`INSERT INTO daily_refresh_batches(day,payload,updated_at) VALUES(?,?,?)
@@ -3194,19 +3180,20 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
       if(result.status==='failed') throw new Error(result.errorMessage || '源数据未就绪，保留原数据；请手动重试');
       return result.status==='success';
     }
-    const [source,date]=task.split(':');
-    const attempt=await claimSourceRefresh(env,source==='ads'?'ads':'creation',date);
+    const [source,date,endDate=date]=task.split(':');
+    const refreshKey=source==='ads'?`${date}/${endDate}`:date;
+    const attempt=await claimSourceRefresh(env,source==='ads'?'ads':'creation',refreshKey);
     if(attempt===null) {
       const state=await env.DB!.prepare('SELECT status,refreshed_day FROM source_refresh_state WHERE source=? AND period=?')
-        .bind(source,date).first<{status:string;refreshed_day:string}>();
+        .bind(source,refreshKey).first<{status:string;refreshed_day:string}>();
       if(state?.status==='success' && state.refreshed_day===day)return true;
       throw new Error(`${source} ${date} 正在执行或等待重试，请检查源任务后手动继续每日批次`);
     }
     try {
-      if(source==='ads')await syncAdsDate(env,date);else await syncCreationChainDate(env,date);
-      await finishSourceRefresh(env,source==='ads'?'ads':'creation',date,attempt,true);
+      if(source==='ads')await syncAdsRange(env,date,endDate);else await syncCreationChainDate(env,date);
+      await finishSourceRefresh(env,source==='ads'?'ads':'creation',refreshKey,attempt,true);
       await invalidateDashboardCache(env); return true;
-    } catch(error) {await finishSourceRefresh(env,source==='ads'?'ads':'creation',date,attempt,false);throw error;}
+    } catch(error) {await finishSourceRefresh(env,source==='ads'?'ads':'creation',refreshKey,attempt,false);throw error;}
   },save); } finally {await env.DB.prepare('UPDATE daily_refresh_batches SET lease_until=0 WHERE day=? AND lease_until=?').bind(batch.day,lease).run();}
 }
 

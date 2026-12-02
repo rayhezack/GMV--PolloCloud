@@ -119,11 +119,11 @@ export default function AdsPage() {
     },
     {
       key: 'registerUsers',
-      label: '注册用户',
+      label: 'D0 注册用户',
       unit: 'count' as const,
       format: count,
       value: (p: AdsTrendPoint) => p.registerUsers,
-      info: '广告归因注册用户，沿用来源口径。',
+      info: '按投放日归集的D0注册人数。Web按首次访问日（无法回连时用注册日），App按首次安装日。',
     },
     {
       key: 'roas',
@@ -131,7 +131,7 @@ export default function AdsPage() {
       unit: 'count' as const,
       format: (n: number) => `${n.toFixed(2)}×`,
       value: (p: AdsTrendPoint) => dailyRoas(p, horizon, asOf),
-      info: `同一注册Cohort的${horizon}累计GMV ÷ 获客成本。未成熟或数据缺失不计算。`,
+      info: `同一投放日Cohort的${horizon}累计GMV ÷ 获客成本。未成熟或数据缺失不计算。`,
     },
     {
       key: 'impressions',
@@ -163,7 +163,7 @@ export default function AdsPage() {
       unit: 'currency' as const,
       format: (n: number) => `$${n.toFixed(2)}`,
       value: (p: AdsTrendPoint) => dailyLtv(p, ltvHorizon, asOf),
-      info: `${ltvHorizon} 累计 GMV / 同一注册日的注册用户数。未到观察窗口不计算。`,
+      info: `${ltvHorizon} 累计 GMV / 同一投放日的D0注册人数。未到观察窗口不计算。`,
     },
     {
       key: 'cac',
@@ -171,7 +171,7 @@ export default function AdsPage() {
       unit: 'currency' as const,
       format: (n: number) => `$${n.toFixed(2)}`,
       value: (p: AdsTrendPoint) => (p.registerUsers > 0 ? p.costUsd / p.registerUsers : null),
-      info: '成本 / 注册用户。',
+      info: '投放日成本 / 该投放日D0注册人数。',
     },
   ];
   const selected = metrics.find((m) => m.key === metric)!;
@@ -336,7 +336,7 @@ export default function AdsPage() {
                   { value: 'clicks', label: '点击量' },
                   { value: 'costUsd', label: '广告成本' },
                   { value: 'impressions', label: '展示量' },
-                  { value: 'registerUsers', label: '注册用户' },
+                  { value: 'registerUsers', label: 'D0 注册用户' },
                 ]}
               />
               <Selector
@@ -479,7 +479,7 @@ function ChannelValueComparison({
       <PanelHeader
         title="渠道 CAC / LTV"
         unit={shortDay(date)}
-        info="同一注册日的成本与所选窗口累计 GMV，分别除以该渠道注册用户数；未成熟不显示回收值。LTV窗口同步至LTV指标与趋势，CAC不受影响。"
+        info="同一投放日的成本与所选窗口累计 GMV，分别除以该渠道D0注册人数；未成熟不显示回收值。LTV窗口同步至LTV指标与趋势，CAC不受影响。"
         tools={<LtvWindow value={horizon} onChange={onHorizon} />}
       />
       <div className="ads-channel-legend">

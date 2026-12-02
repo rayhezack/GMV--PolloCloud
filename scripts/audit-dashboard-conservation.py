@@ -106,16 +106,16 @@ FROM pollo_da_fact_rows_read WHERE dataset='pay_type' AND attribution_type='NONE
     'ads': """
 WITH parents AS (
   SELECT period,platform,SUM(CAST(ROUND(cost_usd*1000000) AS INTEGER)) cost,SUM(clicks) clicks,SUM(register_user_cnt) registers
-  FROM pollo_da_ads_daily GROUP BY 1,2
+  FROM pollo_da_ads_delivery_daily GROUP BY 1,2
 ), countries AS (
   SELECT period,platform,SUM(cost) cost,SUM(clicks) clicks,SUM(registers) registers FROM (
     SELECT period,platform,country,SUM(CAST(ROUND(cost_usd*1000000) AS INTEGER)) cost,SUM(clicks) clicks,SUM(register_user_cnt) registers
-    FROM pollo_da_ads_daily GROUP BY 1,2,3
+    FROM pollo_da_ads_delivery_daily GROUP BY 1,2,3
   ) GROUP BY 1,2
 ), channels AS (
   SELECT period,platform,SUM(cost) cost,SUM(clicks) clicks,SUM(registers) registers FROM (
     SELECT period,platform,channel,SUM(CAST(ROUND(cost_usd*1000000) AS INTEGER)) cost,SUM(clicks) clicks,SUM(register_user_cnt) registers
-    FROM pollo_da_ads_daily GROUP BY 1,2,3
+    FROM pollo_da_ads_delivery_daily GROUP BY 1,2,3
   ) GROUP BY 1,2
 )
 SELECT COUNT(*) groups,SUM(CASE WHEN parents.cost<>countries.cost
@@ -130,7 +130,7 @@ SELECT 'pay_type' source,MAX(period) last_day FROM pollo_da_fact_rows_read WHERE
 UNION ALL SELECT 'renewal',MAX(period) FROM pollo_da_fact_rows_read WHERE dataset='renewal'
 UNION ALL SELECT 'chain',MAX(period) FROM pollo_da_chain_funnel
 UNION ALL SELECT 'creative',MAX(period) FROM pollo_da_creation_overall_daily
-UNION ALL SELECT 'ads',MAX(period) FROM pollo_da_ads_daily
+UNION ALL SELECT 'ads',MAX(period) FROM pollo_da_ads_delivery_daily
 """,
 }
 

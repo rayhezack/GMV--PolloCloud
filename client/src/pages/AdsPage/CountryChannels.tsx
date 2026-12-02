@@ -99,7 +99,7 @@ export function CountryChannels({
         }),
     },
     { key: 'costUsd', label: '广告成本', unit: 'currency', format: money },
-    { key: 'registerUsers', label: '注册用户', unit: 'count', format: count },
+    { key: 'registerUsers', label: 'D0 注册用户', unit: 'count', format: count },
     { key: 'roas', label: 'ROAS · D0', unit: 'count', format: (n) => `${n.toFixed(2)}×` },
     {
       key: 'ltv',
