@@ -130,6 +130,12 @@
 .chain-page .sys-diverging b {
   min-width: 52px;
 }
+.chain-page .sys-diverging[data-variant='child'] i[data-tone='positive'] {
+  background: var(--positive);
+}
+.chain-page .sys-diverging[data-variant='child'] i[data-tone='negative'] {
+  background: var(--negative);
+}
 .chain-strata {
   border-top: 1px solid var(--line);
   margin-top: var(--space-24);

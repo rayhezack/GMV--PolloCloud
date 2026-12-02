@@ -29,6 +29,7 @@ type InvestmentPerformanceChartProps = Omit<React.ComponentProps<'div'>, 'childr
   index?: number;
   defaultIndex?: number;
   onIndexChange?: (index: number, point: InvestmentPerformancePoint) => void;
+  onPointActivate?: (index: number, point: InvestmentPerformancePoint) => void;
   highlightedSeries?: string | null;
   formatDate: (date: string, context: 'axis' | 'tooltip') => string;
   formatValue: (value: number) => string;
@@ -208,6 +209,7 @@ function InvestmentPerformanceChart({
   index: indexProp,
   defaultIndex,
   onIndexChange,
+  onPointActivate,
   highlightedSeries,
   formatDate,
   formatValue,
@@ -528,7 +530,10 @@ function InvestmentPerformanceChart({
   );
 
   const select = (next: number) => {
-    if (n) setIndex(Math.min(Math.max(next, 0), n - 1));
+    if (!n) return;
+    const index = Math.min(Math.max(next, 0), n - 1);
+    setIndex(index);
+    onPointActivate?.(index, data[index]);
   };
   // Pointer positions in the plot's own pixels (the live demo may scale the card with CSS zoom).
   const indexAt = (event: React.PointerEvent<HTMLElement>) => {
@@ -541,6 +546,11 @@ function InvestmentPerformanceChart({
     if (!n) return;
     if (event.key === 'Escape') {
       setHovered(null);
+      return;
+    }
+    if (event.key === 'Enter' || event.key === ' ') {
+      event.preventDefault();
+      select(selected);
       return;
     }
     // Page Up / Page Down move a month's worth of days

@@ -367,11 +367,51 @@ export default function PaymentAnalysis({
   const [selected, setSelected] = useState<string | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailDay, setDetailDay] = useState<string | null>(null);
+  const [tableDay, setTableDay] = useState<string | null>(null);
+  const [tableDayResult, setTableDayResult] = useState<{
+    key: string;
+    data: PaymentAnalysisResponse | null;
+    error: string;
+  } | null>(null);
+  const tableDayKey = JSON.stringify([tableDay, mode, platform, deviceType, refreshToken, retry]);
+  useEffect(() => {
+    if (!tableDay) return;
+    let live = true;
+    void getPaymentAnalysis({
+      platform,
+      deviceType,
+      mode: 'day',
+      analysisPeriod: tableDay,
+      baselinePeriod: shiftDay(tableDay, -7),
+      attributionType: mode,
+      cacheBust: refreshToken + retry || undefined,
+    })
+      .then((result) => {
+        if (live) setTableDayResult({ key: tableDayKey, data: paymentDayComparison(result, tableDay), error: '' });
+      })
+      .catch(() => {
+        if (live) setTableDayResult({ key: tableDayKey, data: null, error: '单日归因读取失败' });
+      });
+    return () => {
+      live = false;
+    };
+  }, [tableDayKey]);
+  const tableDayState = tableDayResult?.key === tableDayKey ? tableDayResult : null;
+  const tableData = tableDay ? tableDayState?.data ?? null : data;
+  const tableView = useMemo(
+    () => (tableData ? buildPaymentView(tableData, scope, grouping, undefined, measure) : null),
+    [tableData, scope, grouping, measure],
+  );
+  const activateTableDay = (date: string | null) => {
+    setTableDay((current) => (date ? toggleComparisonDay(current, date) : null));
+    setPage(0);
+    setDetailOpen(false);
+  };
   const openDetail = (key: string) => {
     setDetailMeasure(measure);
     setSelected(key);
     setRegistrationLayer(null);
-    setDetailDay(null);
+    setDetailDay(tableDay);
     setRegistrationDimension(registrationDimensions(key)[0]);
     setDetailOpen(true);
   };
@@ -501,11 +541,12 @@ export default function PaymentAnalysis({
     setShareSelected(null);
     setQuery('');
     setShowInsight(false);
+    setTableDay(null);
   }, [mode, scope, grouping, platform, deviceType, baselinePeriod, analysisPeriod]);
   const view = useMemo(() => (data ? buildPaymentView(data, scope, grouping, undefined, measure) : null), [data, scope, grouping, measure]);
   const contributionScale = Math.max(
     Number.EPSILON,
-    ...(view?.items || []).map((item) => Math.abs(item.contribution || 0)),
+    ...(tableView?.items || []).map((item) => Math.abs(item.contribution || 0)),
   );
   const detail = useMemo(
     () => (data && selected ? buildPaymentView(data, scope, grouping, selected, detailMeasure) : null),
@@ -513,14 +554,14 @@ export default function PaymentAnalysis({
   );
   const detailTitleRef = useRef<HTMLHeadingElement>(null);
   const detailTriggerRef = useRef<HTMLButtonElement | null>(null);
-  const selectedItem = view?.items.find((item) => item.key === selected);
+  const selectedItem = tableView?.items.find((item) => item.key === selected);
   const selectedMetrics = detailDay
     ? detailData
       ? buildPaymentView(detailData, scope, grouping, undefined, detailMeasure)?.items.find((item) => item.key === selected)
       : undefined
     : detail ? detail.items.find(item => item.key === selected) : undefined;
   const filtered = useMemo(() => {
-    const items = (view?.items || []).filter((r) =>
+    const items = (tableView?.items || []).filter((r) =>
       entityLabel(r.key).toLowerCase().includes(query.trim().toLowerCase()),
     );
     return [...items].sort((a, b) => {
@@ -531,7 +572,7 @@ export default function PaymentAnalysis({
       if (x == null || y == null) return x == null ? (y == null ? 0 : 1) : -1;
       return (sort.descending ? y - x : x - y) || a.key.localeCompare(b.key);
     });
-  }, [view, query, sort]);
+  }, [tableView, query, sort]);
   const insight = useMemo(() => {
     if (!view) return null;
     const total = view.total;
@@ -718,17 +759,17 @@ export default function PaymentAnalysis({
     </button>
   );
   const exportRows = () =>
-    downloadCsv(`${measureLabel}-${mode}-${analysisPeriod}.csv`, [
+    downloadCsv(`${measureLabel}-${mode}-${tableDay || analysisPeriod}.csv`, [
       [
         '名称',
-        `基准期日均${measureLabel}`,
-        `分析期日均${measureLabel}`,
-        '日均变化',
+        tableDay ? `基准日${measureLabel} ${shiftDay(tableDay, -7)}` : `基准期日均${measureLabel}`,
+        tableDay ? `分析日${measureLabel} ${tableDay}` : `分析期日均${measureLabel}`,
+        tableDay ? '单日变化' : '日均变化',
         '变化率',
         '贡献度',
-        '日均模型成本',
+        tableDay ? '单日模型成本' : '日均模型成本',
         '成本/GMV',
-        '基准期日均模型成本',
+        tableDay ? '基准日模型成本' : '基准期日均模型成本',
         '模型成本变化率',
         '成本占比变化(百分点)',
       ],
@@ -876,6 +917,7 @@ export default function PaymentAnalysis({
                   refreshToken={refreshToken}
                   highlightedEntity={highlight}
                   metric={measure}
+                  onDayActivate={activateTableDay}
                 />
                 {showCosts ? (
                   <FinancialTrendsChart
@@ -939,9 +981,11 @@ export default function PaymentAnalysis({
                     <CardTitle>
                       归因明细
                       <InfoTip label="归因明细口径">
-                        分析期与基准期按相同业务日对齐，{measureLabel}取日均。贡献度 = 该项{measureLabel}变化 ÷ 总{measureLabel}净变化；总变化为零时不计算。
+                        {tableDay ? '所选日与上周同日比较，使用单日值。' : `分析期与基准期按相同业务日对齐，${measureLabel}取日均。点击上方日趋势中的日期切换单日归因，再次点击同一天或“恢复周对比”返回周均。`}
+                        贡献度 = 该项{measureLabel}变化 ÷ 总{measureLabel}净变化；总变化为零时不计算。
                       </InfoTip>
                     </CardTitle>
+                    {tableDay && <DetailComparison day={tableDay} onReset={() => activateTableDay(null)} />}
                   </div>
                   <div className="payment-table-actions">
                     <Button
@@ -976,28 +1020,30 @@ export default function PaymentAnalysis({
                       width={224}
                     />
                     <ButtonGroup>
-                      <PaymentDailyDetail
-                        data={data}
-                        scope={scope}
-                        grouping={grouping}
-                        query={query}
-                        dimension={dimension}
-                        measure={measure}
-                      />
+                      {tableData && (
+                        <PaymentDailyDetail
+                          data={tableData}
+                          scope={scope}
+                          grouping={grouping}
+                          query={query}
+                          dimension={dimension}
+                          measure={measure}
+                        />
+                      )}
                       <Button
                         variant="ghost"
                         size="icon"
                         onClick={exportRows}
                         disabled={!filtered.length}
                         aria-label="导出归因明细 CSV"
-                        title="导出周对比 CSV"
+                        title={tableDay ? '导出单日对比 CSV' : '导出周对比 CSV'}
                       >
                         <ArrowDownToLine size={16} />
                       </Button>
                     </ButtonGroup>
                   </div>
                 </CardHeader>
-                {showInsight && insight && (
+                {!tableDay && showInsight && insight && (
                   <section
                     id="payment-insight"
                     className="payment-insight"
@@ -1013,10 +1059,17 @@ export default function PaymentAnalysis({
                   </section>
                 )}
                 <CardContent ref={tableRef} className={`payment-table-content${modelTable ? ' payment-model-table' : ''}`}>
-                  <DataTable
+                  {tableDay && !tableView && (
+                    <PanelState
+                      state={!tableDayState ? 'loading' : tableDayState.error ? 'error' : 'empty'}
+                      reason={!tableDayState ? undefined : tableDayState.error || '所选日或上周同日缺少可比数据，未补零。'}
+                      onRetry={() => setRetry((value) => value + 1)}
+                    />
+                  )}
+                  {tableView && <DataTable
                     selectedRowId={focusRow?.key}
                     rows={[
-                      { ...view.total, key: 'total', id: 'total', kind: 'total' as const },
+                      { ...tableView.total, key: 'total', id: 'total', kind: 'total' as const },
                       ...shown.map((row) => ({ ...row, id: row.key, kind: 'row' as const })),
                     ]}
                     stickyFirst
@@ -1059,14 +1112,14 @@ export default function PaymentAnalysis({
                       },
                       {
                         key: 'gmv',
-                        header: header(`分析周日均${measureLabel}`, 'gmv'),
+                        header: header(`${tableDay ? '分析日' : '分析周日均'}${measureLabel}`, 'gmv'),
                         numeric: true,
                         minWidth: modelTable ? 120 : 130,
                         render: (r) => valueText(r.gmv),
                       },
                       {
                         key: 'baseline',
-                        header: header(`基准周日均${measureLabel}`, 'baseline'),
+                        header: header(`${tableDay ? '基准日' : '基准周日均'}${measureLabel}`, 'baseline'),
                         numeric: true,
                         minWidth: modelTable ? 120 : 130,
                         render: (r) => <span className="payment-muted-cell">{valueText(r.baseline)}</span>,
@@ -1080,7 +1133,7 @@ export default function PaymentAnalysis({
                       },
                       {
                         key: 'changeRate',
-                        header: '较基准周',
+                        header: tableDay ? '较上周同日' : '较基准周',
                         numeric: true,
                         minWidth: modelTable ? 96 : 100,
                         render: (r) => (modelTable ? share(r.changeRate) : <DeltaBadge value={r.changeRate} />),
@@ -1092,7 +1145,7 @@ export default function PaymentAnalysis({
                         minWidth: modelTable ? 156 : 184,
                         render: (r) =>
                           r.kind === 'total' ? (
-                            view.total.change !== 0 ? (
+                            tableView.total.change !== 0 ? (
                               '100%'
                             ) : (
                               '—'
@@ -1137,9 +1190,9 @@ export default function PaymentAnalysis({
                           ]
                         : []),
                     ]}
-                  />
+                  />}
 
-                  {!filtered.length && (
+                  {tableView && !filtered.length && (
                     <div className="payment-no-matches">
                       {query ? `没有匹配“${query}”的${dimension}` : '当前收入范围没有归因明细'}
                     </div>

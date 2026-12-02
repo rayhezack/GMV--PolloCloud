@@ -29,6 +29,7 @@ export default function PaymentTrend({
   onDataChange,
   highlightedEntity,
   metric = 'gmv',
+  onDayActivate,
 }: {
   platform: DashboardPlatform;
   deviceType?: AppDeviceType;
@@ -41,6 +42,7 @@ export default function PaymentTrend({
   onDataChange?: (data: PaymentTrendResponse | null) => void;
   highlightedEntity?: string | null;
   metric?: PaymentMetric;
+  onDayActivate?: (date: string | null) => void;
 }) {
   const [params, setParams] = useSearchParams();
   const granularity = (
@@ -159,7 +161,8 @@ export default function PaymentTrend({
               { value: 'year', label: '年' },
             ] as const
           }
-          onChange={(value) =>
+          onChange={(value) => {
+            onDayActivate?.(null);
             setParams(
               (p) => {
                 const next = new URLSearchParams(p);
@@ -167,8 +170,8 @@ export default function PaymentTrend({
                 return next;
               },
               { replace: true },
-            )
-          }
+            );
+          }}
         />
       </CardHeader>
       <CardContent className="payment-viz-content">
@@ -237,6 +240,13 @@ export default function PaymentTrend({
             series={chartSeries}
             data={points}
             ticks={ticks}
+            onPointActivate={
+              granularity === 'day'
+                ? (_, point) => {
+                    if (Object.values(point.values).some(Number.isFinite)) onDayActivate?.(point.date);
+                  }
+                : undefined
+            }
             plotHeight={224}
             highlightedSeries={
               legendHighlight ?? shown.find((s) => s.key === highlightedEntity || s.label === highlightedEntity)?.key
