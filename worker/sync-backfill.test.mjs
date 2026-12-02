@@ -54,7 +54,7 @@ test('batch recovers a previously successful creative publication without any so
   globalThis.fetch=async()=>{calls++;throw Error('must not pull');};
   try {
     const job=worker.newSyncJob('date_range','2026-11-10','2026-11-10',['all','web','app'],['chain']);job.status='success';
-    db.prepare("INSERT INTO sync_jobs VALUES(?,'success',?,?,?)").run(job.runId,JSON.stringify(job),Date.parse('2026-11-11T02:00:00Z'),Date.now());
+    db.prepare("INSERT INTO sync_jobs VALUES(?,'success',?,?,?)").run(job.runId,JSON.stringify(job),Date.parse('2026-11-11T00:00:00Z'),Date.now());
     for(let i=0;i<3;i++)assert.equal((await worker.runScheduledSync(env,['chain'],'2026-11-10','2026-11-11')).runId,job.runId);
     assert.equal(calls,0);assert.equal(db.prepare('SELECT count(*) n FROM sync_jobs').get().n,1);
   } finally {globalThis.fetch=original;db.close();}

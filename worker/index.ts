@@ -2909,7 +2909,7 @@ async function runScheduledSync(env: Env, datasets: SyncDataset[], date?: string
       AND EXISTS(SELECT 1 FROM json_each(payload,'$.platforms') WHERE value='all')
       AND EXISTS(SELECT 1 FROM json_each(payload,'$.platforms') WHERE value='web')
       AND EXISTS(SELECT 1 FROM json_each(payload,'$.platforms') WHERE value='app') ORDER BY created_at DESC LIMIT 1`)
-      .bind(Date.parse(`${batchDay}T01:20:00.000Z`),date,date,JSON.stringify(datasets)).first<{payload:string}>();
+      .bind(Date.parse(`${batchDay}T00:00:00.000Z`),date,date,JSON.stringify(datasets)).first<{payload:string}>();
     if (published) return JSON.parse(published.payload) as SyncRunResponse;
   }
   const response = await createSyncRun(env, new Request('https://schedule.internal/api/sync-runs', {
@@ -3128,7 +3128,7 @@ export async function queueWeeklyReport(env: Env, platform: 'web' | 'app', anoma
   return status;
 }
 
-// Data starts once at 09:20 Asia/Shanghai; report ticks only continue this durable batch.
+// Data starts once at 08:00 Asia/Shanghai; report ticks only continue this durable batch.
 export async function dailyDataRefresh(env: Env, start = false, force = false) {
   if (!env.DB) throw new Error('D1 未配置');
   await env.DB.prepare(`CREATE TABLE IF NOT EXISTS daily_refresh_batches (day TEXT PRIMARY KEY, payload TEXT NOT NULL, updated_at INTEGER NOT NULL, lease_until INTEGER NOT NULL DEFAULT 0)`).run();
@@ -3138,7 +3138,7 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
     const ads = [1,2,3,7,14,30,60,90,180].map(age=>shiftDate(date,-age));
     const creation = [...new Set([...Array.from({length:4},(_,i)=>shiftDate(date,-i)),shiftDate(date,-7),shiftDate(date,-30)])];
     const fresh: RefreshBatch = {day,tasks:['facts:'+LIGHT_SYNC_DATASETS.join(','),'actions',...(['pay_type','chain','creative'].map(d=>'facts:'+d)),...ads.filter(d=>d!==date).map(d=>'ads:'+d),...creation.filter(d=>d!==date).map(d=>'creation:'+d)],cursor:0,status:'running'};
-    // A delayed previous day must not make us miss today's 09:20 start. Manual
+    // A delayed previous day must not make us miss today's 08:00 start. Manual
     // retries resume the failed cursor; already successful work is not restarted.
     await env.DB.prepare(`INSERT INTO daily_refresh_batches(day,payload,updated_at) VALUES(?,?,?)
       ON CONFLICT(day) DO UPDATE SET payload=json_remove(json_set(payload,'$.status','running','$.cursor',CASE WHEN json_type(payload,'$.errors')='object' THEN 0 ELSE json_extract(payload,'$.cursor') END),'$.error'),updated_at=excluded.updated_at
@@ -3167,7 +3167,7 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
       },{scheduled:true});
       if(result.status==='skipped') {
         const snapshot=await readProductActions(env.DB!);
-        return snapshot.available && snapshot.readAt>=`${batch.day}T01:20:00.000Z`;
+        return snapshot.available && snapshot.readAt>=`${batch.day}T00:00:00.000Z`;
       }
       await markDailyDiagnosisDirty(env); return true;
     }
