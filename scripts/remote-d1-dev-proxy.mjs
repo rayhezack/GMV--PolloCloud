@@ -66,7 +66,9 @@ export function remoteD1DevProxy() {
         }
 
         try {
-          if (local && url.pathname.startsWith('/api/dashboard/')) {
+          // Imported advertising history has its own coverage, independent of
+          // the older payment/creation snapshot's shared preview window.
+          if (local && url.pathname.startsWith('/api/dashboard/') && url.pathname !== '/api/dashboard/ads-overview') {
             const supportsHistory = ['/api/dashboard/overview','/api/dashboard/payment-trend'].includes(url.pathname);
             const coverageStart = supportsHistory && (window.revenueBaselineStartDate ?? window.revenueHistoryStartDate) || window.startDate;
             const requestedStart = url.searchParams.get('startDate');
