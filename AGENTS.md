@@ -14,6 +14,12 @@
 - 后续发布须保留当前工作区中已生效的时间调整，先核对与线上源码的差异，不能仅从旧 Git HEAD 打包而遗漏未提交改动。2026-12-01 的后续发布曾将该配置覆盖回 09:20，导致次日 08:00 未触发。
 - 在用户授权发布的任务中，发布后读取 `pollocloud cron list --name pollo-ai --json`，核对任务表达式、`Asia/Shanghai` 时区及下次执行时间。HTTP 200 只证明单次回调成功；确认同步完成还须核对 `daily_refresh_batches` 的状态和目标统计日数据。
 
+## 页面模块与发布兼容（2026-12-02）
+
+- 发布前不得清空旧 `dist/assets`；使用 `npm run deploy -- --previous-dist /当前线上完整产物/dist`，让已打开页面继续获取旧 hash 模块。必须核对上一版产物与线上 release/asset manifest 一致，保留其全部历史依赖，不能只补阅读器单文件。
+- `asset-manifest.json` 与 Vite manifest 校验必须通过。发布后保留一张发布前已打开的页面，实际点击未加载过的报告及 Tab；仅 HTTP 200 不算成功，模块 MIME 必须为 JavaScript，不能是 SPA fallback 的 HTML。
+- 页面和嵌套的按需组件统一使用 `lazyModule`；日诊断渲染错误应限制在报告抽屉内。不要把 Mermaid/Shiki 静态导入首页，也不要恢复无限刷新或仅 resetErrorBoundary 却未重建 lazy 的“重试”。
+
 ---
 
 # 前端界面设计原则

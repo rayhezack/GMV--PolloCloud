@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { lazyModule as lazy } from '@/lib/lazy-module';
+import { Suspense, useEffect, useState } from 'react';
 import { useLocation } from 'react-router-dom';
 import { getGmvCoverage } from '@/api/dashboard';
 import type { DashboardGmvCoverageResponse, Platform } from '@shared/api.interface';

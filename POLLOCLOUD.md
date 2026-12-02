@@ -22,6 +22,15 @@ pollocloud deploy
 
 `npm run build` writes `dist/index.html` and hashed files under `dist/assets`. The checked-in `pollocloud.json` enables SPA fallback and registers `worker/index.ts`.
 
+### 发布时保留已打开页面的资源（2026-12-02）
+
+旧页面会延迟加载报告阅读器及其他 Tab。删除上版 hash 文件后，SPA fallback 会为旧 `.js` URL 返回 HTML，引发 `Failed to fetch dynamically imported module`。
+
+- 构建保留已有 `dist/assets`，不要在构建前清空它；首页仍使用本次生成的 `index.html`。阅读器继续按需加载。
+- 发布使用 `npm run deploy -- --previous-dist /当前线上版本/dist`。该入口把线上版本的完整 assets（包含其已保留的历史依赖）并入新产物，检查同名文件内容未改变，并验证 Vite 静态/动态依赖和 CSS。干净 checkout 也必须先取得上一版完整产物，不能只复制一个阅读器文件或跳过此步骤。
+- 本次产物提供 `asset-manifest.json`（资源 SHA-256）和 `release.json`（Git revision）。发布前须核对 previous-dist 与当前线上 release/asset manifest 一致；保留上一版浏览器页面，发布后直接点击尚未打开的日诊断、周诊断与 Tab，验证 JavaScript MIME、正文呈现和无整页错误。
+- 自动刷新只针对模块请求错误，先重试一次、同一浏览器会话一分钟内最多刷新一次；存储被禁用或离线时不自动刷新。报告抽屉有独立错误边界，重试会重建被 React.lazy 缓存的加载器。
+
 The browser uses same-origin `/api/*` routes served by the Worker. Pollo Cloud's `/_pollocloud/me` and `/_pollocloud/logout` endpoints provide account context. The Worker obtains a Feishu tenant token server-side, so app credentials are never sent to the browser.
 
 Configure these Pollo Cloud secrets before deployment:

@@ -5,6 +5,7 @@ import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter } from 'react-router-dom';
 import { ErrorBoundary } from 'react-error-boundary';
+import { isChunkLoadError } from './lib/lazy-module';
 
 
 import RoutesComponent from './app.tsx';
@@ -29,7 +30,7 @@ const MainApp = () => {
             <div>
               <h1 className="text-xl font-semibold text-foreground">页面暂时无法加载</h1>
               <p className="mt-2 text-sm text-muted-foreground">{String(error)}</p>
-              <button type="button" className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={resetErrorBoundary}>重新加载</button>
+              <button type="button" className="mt-5 rounded-lg bg-primary px-4 py-2 text-sm text-primary-foreground" onClick={() => isChunkLoadError(error) ? window.location.reload() : resetErrorBoundary()}>重新加载</button>
             </div>
           </main>
         )}

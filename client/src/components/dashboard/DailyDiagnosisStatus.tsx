@@ -1,9 +1,9 @@
-import { lazy, Suspense, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { getDailyDiagnosis, regenerateDailyDiagnosis } from '@/api/daily-diagnosis';
 import type { DailyDiagnosisStatus as Status, DashboardPlatform } from '@shared/api.interface';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-const Reader = lazy(() => import('./DailyReportReader'));
+import DailyReportContent from './DailyReportContent';
 const labels = {
   weekly: '由本周周诊断覆盖',
   waiting: '等待完整数据',
@@ -103,9 +103,7 @@ export default function DailyDiagnosisStatus({
                 {status.report.generatedAt} 生成{status.status !== 'success' ? ' · 历史版本，当前状态以卡片为准' : ''}
               </DialogDescription>
             </DialogHeader>
-            <Suspense fallback={<p role="status">正在读取诊断…</p>}>
-              <Reader report={status.report} mode="day" />
-            </Suspense>
+            <DailyReportContent report={status.report} mode="day" />
           </DialogContent>
         </Dialog>
       )}

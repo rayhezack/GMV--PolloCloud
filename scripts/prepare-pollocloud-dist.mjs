@@ -1,6 +1,7 @@
 import { copyFile, readFile, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
+import { verifyReleaseAssets } from './retain-release-assets.mjs';
 
 const root = process.cwd();
 const nestedIndex = path.join(root, 'dist', 'client', 'index.html');
@@ -22,3 +23,4 @@ await writeFile(
   path.join(root, 'dist', 'release.json'),
   JSON.stringify({ commit: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).trim() }) + '\n',
 );
+await verifyReleaseAssets(path.join(root, 'dist'));

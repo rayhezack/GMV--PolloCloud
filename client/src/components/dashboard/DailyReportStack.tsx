@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { getReportHistory } from '@/api/report';
 import { useOutletContext } from 'react-router-dom';
@@ -11,7 +11,7 @@ import { completedDailyDiagnosisScopes } from '@/lib/daily-diagnosis-scope';
 import { DocumentStack } from '@/components/bencho/DocumentStack';
 import './daily-report-stack.css';
 
-const Reader = lazy(() => import('./DailyReportReader'));
+import DailyReportContent from './DailyReportContent';
 const labels = { weekly: '由本周周诊断覆盖', waiting: '待诊断', queued: '已加入诊断队列', running: '正在生成诊断', success: '查看日诊断', failed: '诊断失败', clear: '异动已解除', normal: '当日未触发异动' };
 const platformLabels = { all: '大盘', web: 'Web', app: 'App' };
 const platformOrder: DashboardPlatform[] = ['all', 'web', 'app'];
@@ -138,7 +138,7 @@ export default function DailyReportStack({ platform, platforms, period, refreshT
       </SheetHeader>
       <div className="daily-report-sheet-body">
         {(error || !report || outdated) && <div className="daily-report-state" role="status"><strong>{label}</strong>{status?.task && !weekly && <Button variant="ghost" size="sm" onClick={() => { setOpen(false); trackDaily(status); openBackgroundTask(status.task!.runId); }}>查看任务进度</Button>}{status?.error && <p>{status.error}</p>}{error && <Button variant="ghost" size="sm" onClick={() => setRetryToken(value => value + 1)}>重新读取</Button>}</div>}
-        {report && open && <Suspense fallback={<p role="status" className="daily-muted">正在打开报告…</p>}><Reader report={report} mode={mode} /></Suspense>}
+        {report && open && <DailyReportContent report={report} mode={mode} />}
       </div>
       {!weekly && canManage && status && ['failed', 'success'].includes(status.status) && <div className="daily-report-sheet-footer"><Button variant="ghost" size="sm" disabled={submitting} onClick={() => void regenerate()}><RefreshCw size={14} />{submitting ? '提交中…' : status.status === 'failed' ? '重试诊断' : '重新生成'}</Button></div>}
     </SheetContent>

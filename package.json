@@ -6,6 +6,7 @@
     "data:local": "node scripts/prepare-local-data.mjs",
     "dev": "vite --config vite.pollocloud.config.ts --host 127.0.0.1 --port 5189",
     "build": "vite build --config vite.pollocloud.config.ts && node scripts/prepare-pollocloud-dist.mjs",
+    "deploy": "node scripts/deploy-pollocloud.mjs",
     "type:check": "tsc --noEmit --project tsconfig.app.json",
     "prebuild": "node scripts/prepare-report-skill.mjs",
     "lint:design": "node scripts/lint-design.mjs"

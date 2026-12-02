@@ -1,3 +1,4 @@
+import { lazyModule as lazy } from '@/lib/lazy-module';
 import { RefreshButton } from '@/components/system/RefreshButton';
 import { DropdownMenu, DropdownMenuTrigger, DropdownMenuContent, DropdownMenuItem, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuSubContent, DropdownMenuPortal } from '@/components/ui/dropdown-menu';
 import { WeekComparisonPicker } from '@/components/dashboard/WeekComparisonPicker';
@@ -5,7 +6,6 @@ import DateRangePicker from '@/components/dashboard/DashboardDateRangePicker';
 import DailyActivityRail from '@/components/dashboard/DailyActivityRail';
 import { formatChartTooltipValue, formatChartTooltipChange } from "@/lib/chart-tooltip-format";
 import {
-  lazy,
   startTransition,
   useCallback,
   useEffect,

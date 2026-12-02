@@ -29,6 +29,9 @@ export default defineConfig(({ mode }) => ({
   server: { headers: { 'Content-Security-Policy': "default-src 'self'; connect-src 'self' ws://127.0.0.1:*; img-src 'self' data: blob:; font-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; frame-src 'self'" }, fs: { allow: [path.resolve(__dirname), realpathSync(path.resolve(__dirname, 'node_modules')), realpathSync(path.resolve(__dirname, 'node_modules/@fontsource-variable/inter'))] } },
   build: {
     outDir: path.resolve(__dirname, 'dist'),
-    emptyOutDir: true,
+    // Open tabs still import the previous release's content-hashed modules.
+    // Retain their full graph; never overwrite a hashed asset with new bytes.
+    emptyOutDir: false,
+    manifest: true,
   },
 }));
