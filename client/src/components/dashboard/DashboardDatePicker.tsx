@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Calendar, DateField, DatePicker, FieldError } from '@heroui/react';
 import { parseDate, type DateValue } from '@internationalized/date';
 import { I18nProvider } from 'react-aria-components';
@@ -17,6 +17,7 @@ export default function DashboardDatePicker({ date, onDateChange, onValidityChan
   const maximum = useMemo(() => parseDate(maxDate), [maxDate]);
   const selected = useMemo(() => parseDate(date), [date]);
   const [open, setOpen] = useState(false);
+  const fieldRef = useRef<HTMLDivElement>(null);
   const [value, setValue] = useState<DateValue | null>(selected);
   useEffect(() => setValue(selected), [selected]);
   const valid = value !== null && value.compare(minimum) >= 0 && value.compare(maximum) <= 0;
@@ -24,7 +25,7 @@ export default function DashboardDatePicker({ date, onDateChange, onValidityChan
 
   return (
     <I18nProvider locale="zh-CN">
-      <DatePicker className={`dashboard-date-picker dashboard-single-date-picker${compact ? ' daily-monitor-date-picker' : ''}`} aria-label={label}
+      <DatePicker ref={fieldRef} className={`dashboard-date-picker dashboard-single-date-picker${compact ? ' daily-monitor-date-picker' : ''}`} aria-label={label}
         granularity="day" shouldForceLeadingZeros isDisabled={isDisabled} isOpen={open} onOpenChange={setOpen}
         minValue={minimum} maxValue={maximum} value={value} isInvalid={!valid}
         onChange={next => {
@@ -51,7 +52,10 @@ export default function DashboardDatePicker({ date, onDateChange, onValidityChan
         </DateField.Group>
         )}
         <FieldError className="dashboard-date-picker__error">请选择 {maxDate} 及之前的有效日期</FieldError>
-        <DatePicker.Popover className="dashboard-date-picker__popover dashboard-single-date-popover" placement={compact ? 'bottom end' : 'bottom start'} offset={8}>
+        <DatePicker.Popover className="dashboard-date-picker__popover dashboard-single-date-popover" placement={compact ? 'bottom end' : 'bottom start'} offset={8}
+          // Keep calendar interactions inside a surrounding native popover/dialog.
+          // A body portal otherwise light-dismisses that parent and loses its anchor.
+          UNSTABLE_portalContainer={fieldRef.current?.closest('[popover], dialog') ?? undefined}>
           <Calendar aria-label={`${label}日历`} minValue={minimum} maxValue={maximum} className="dashboard-date-picker__calendar">
             <Calendar.Header>
               <Calendar.YearPickerTrigger aria-label="选择年份">
