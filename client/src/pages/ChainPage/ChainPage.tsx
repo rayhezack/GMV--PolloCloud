@@ -1,4 +1,3 @@
-import { chainAccounting } from '@shared/chain-accounting';
 import { RefreshButton } from '@/components/system/RefreshButton';
 import ChainDiagnostics from '@/components/v62/ChainDiagnostics';
 import { PageHeader, PanelState } from '@/components/system';
@@ -164,26 +163,16 @@ export default function ChainPage() {
       ? (lifecycle === 'NEW' ? '新用户' : lifecycle === 'OLD' ? '老用户' : '注册未记录') +
         (creationTier ? ` / ${creationTier}` : '')
       : planTier || '全部';
-    const accounting = chainAccounting(data);
     exportCsv(`Pollo-chain-${analysis}.csv`, [
       ['分析对象', '层级', '指标', '基准', '分析', 'GMV 贡献', '贡献度'],
       [
         scope,
         '总计',
-        '支付结果 GMV',
+        '链路 GMV',
         data.total?.baseline,
         data.total?.current,
         data.total?.delta,
         data.total?.delta ? 1 : null,
-      ],
-      [
-        scope,
-        '因子小计，不重复相加',
-        '链路 GMV',
-        accounting.baseline,
-        accounting.current,
-        accounting.delta,
-        accounting.contribution,
       ],
       ...data.factors.map((item) => [
         scope,
@@ -195,17 +184,7 @@ export default function ChainPage() {
         item.contribution,
       ]),
       ...(data.residual
-        ? [
-            [
-              scope,
-              '来源差额',
-              '来源差额',
-              data.residual.baseline,
-              data.residual.current,
-              data.residual.effect,
-              data.residual.contribution,
-            ],
-          ]
+        ? [[scope, '覆盖参考', '未归因差额', data.residual.baseline, data.residual.current, null, null]]
         : []),
     ]);
   };

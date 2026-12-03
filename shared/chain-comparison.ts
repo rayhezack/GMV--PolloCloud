@@ -27,7 +27,10 @@ export type ChainComparison = {
   source: string;
   comparison: ChainComparisonParams;
   dates: { baseline: string[]; analysis: string[] };
+  /** GMV from the chain source; the sole denominator for factor contributions. */
   total: { baseline: number; current: number; delta: number } | null;
+  /** Payment-day amount used only to inspect source coverage. */
+  paymentTotal?: { baseline: number; current: number; delta: number };
   residual: { baseline: number; current: number; effect: number; contribution: number | null } | null;
   factors: ChainFactor[];
   groups: ChainGroup[];
@@ -79,7 +82,7 @@ export function contributionScales(data: Pick<ChainComparison, 'factors' | 'grou
   const maximum = (values: (number | null | undefined)[]) =>
     Math.max(Number.EPSILON, ...values.map((v) => Math.abs(v ?? 0)));
   return {
-    root: maximum([...data.factors.map((f) => f.contribution), data.residual?.contribution]),
+    root: maximum(data.factors.map((f) => f.contribution)),
     child: maximum(data.groups.map((g) => g.factors.find((f) => f.key === factor)?.contribution)),
   };
 }

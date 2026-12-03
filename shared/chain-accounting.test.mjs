@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import { chainAccounting, chainFactorValue, preciseFactorValue } from './chain-accounting.ts';
 const renewal = {
   comparison: { mode: 'week', chainType: 'renewal' },
-  total: { baseline: 26172.524568448636, current: 30845.026391905376, delta: 4672.50182345674 },
+  total: { baseline: 22585.17728, current: 27314.90306, delta: 4729.72578 },
   residual: {
     baseline: 3587.3472884486364,
     current: 3530.1233319053754,
     effect: -57.22395654326283,
-    contribution: -0.012246962913099147,
+    contribution: null,
   },
   factors: [
     { key: 'expireUserCnt', unit: 'count', baseline: 931, current: 1087.8, effect: 3872.1 },
@@ -22,13 +22,13 @@ const renewal = {
     },
   ],
 };
-test('renewal exposes chain subtotal separately from payment and includes source gap in 100%', () => {
+test('renewal uses chain GMV as its total and never includes coverage in 100%', () => {
   const a = chainAccounting(renewal);
   assert.ok(Math.abs(a.current - 27314.90306) < 1e-8);
   assert.ok(Math.abs(a.product.current - a.current) < 1e-8);
   assert.ok(Math.abs(a.delta - 4729.72578) < 1e-8);
-  assert.ok(Math.abs(a.contribution - 1.0122469629130991) < 1e-10);
-  assert.ok(Math.abs(a.contribution + renewal.residual.contribution - 1) < 1e-10);
+  assert.ok(Math.abs(a.contribution - 1) < 1e-10);
+  assert.equal(a.contribution, 1);
   assert.equal(a.matches, true);
 });
 test('factor presentation preserves fractional daily means and cents; exact details retain raw multiplier', () => {
@@ -41,7 +41,7 @@ test('factor presentation preserves fractional daily means and cents; exact deta
 test('active five factors restore the observed chain amount, with payment gap accounted separately', () => {
   const d = {
     comparison: { mode: 'week', chainType: 'active' },
-    total: { baseline: 72040.33484346364, current: 86634.26446253035, delta: 14593.929619066697 },
+    total: { baseline: 70870.99273844696, current: 85223.47920413253, delta: 14352.48646568557 },
     residual: { baseline: 1169.3421050166799, current: 1410.7852583978238, effect: 241.4431533811512 },
     factors: [
       [71403, 68056.2],
@@ -54,7 +54,7 @@ test('active five factors restore the observed chain amount, with payment gap ac
   const a = chainAccounting(d);
   assert.equal(a.matches, true);
   assert.ok(Math.abs(a.product.current - 85223.47920413253) < 1e-8);
-  assert.ok(Math.abs(a.contribution + 241.4431533811512 / d.total.delta - 1) < 1e-10);
+  assert.equal(a.contribution, 1);
   assert.equal(
     chainAccounting({ ...d, factors: d.factors.map((f, i) => (i === 0 ? { ...f, current: 68056 } : f)) }).matches,
     false,

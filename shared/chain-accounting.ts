@@ -7,8 +7,8 @@ export function chainAccounting(data: Pick<ChainComparison, 'total' | 'residual'
     data.factors.length && data.factors.every((f) => f[side] != null && Number.isFinite(f[side]))
       ? data.factors.reduce((n, f) => n * f[side]!, 1)
       : null;
-  const baseline = data.total == null ? null : data.total.baseline - (data.residual?.baseline ?? 0);
-  const current = data.total == null ? null : data.total.current - (data.residual?.current ?? 0);
+  const baseline = data.total == null ? null : data.total.baseline;
+  const current = data.total == null ? null : data.total.current;
   const delta = baseline == null || current == null ? null : current - baseline;
   const products = { baseline: product('baseline'), current: product('current') };
   const near = (a: number | null, b: number | null) =>
@@ -17,7 +17,7 @@ export function chainAccounting(data: Pick<ChainComparison, 'total' | 'residual'
     baseline,
     current,
     delta,
-    contribution: delta == null || !data.total?.delta ? null : delta / data.total.delta,
+    contribution: delta == null || !data.total?.delta ? null : 1,
     product: products,
     matches: near(baseline, products.baseline) && near(current, products.current),
   };

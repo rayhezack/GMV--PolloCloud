@@ -184,6 +184,7 @@ export function buildChainComparison(
       countryGroups: full.countryGroups,
       creationGroups: full.creationGroups,
       residual: null,
+      paymentTotal: undefined,
     };
   }
   const platforms = params.platform === 'all' && params.chainType === 'active' ? ['web', 'app'] : [params.platform];
@@ -225,23 +226,24 @@ export function buildChainComparison(
       'gmv_usd',
     );
   if (baseline == null || analysis == null) return { ...empty, dates, reason: '支付结果金额缺失或无效，未补零' };
-  const total = { baseline: baseline / days, current: analysis / days, delta: (analysis - baseline) / days };
+  const paymentTotal = { baseline: baseline / days, current: analysis / days, delta: (analysis - baseline) / days };
+  const gmvField = params.chainType === 'active' ? 'gmv_usd' : 'renew_amount_usd';
+  const chainBefore = sum(params.chainType === 'renewal' ? renewalTotalsRows(previous) : previous, gmvField),
+    chainAfter = sum(params.chainType === 'renewal' ? renewalTotalsRows(current) : current, gmvField);
+  if (chainBefore == null || chainAfter == null) return { ...empty, dates, reason: '链路金额不可用' };
+  const total = { baseline: chainBefore / days, current: chainAfter / days, delta: (chainAfter - chainBefore) / days };
   const factors = decompose(previous, current, days, params.chainType, total.delta);
   if (factors.some((factor) => factor.effect == null))
     return { ...empty, dates, total, factors, reason: '链路分母为零或原子数据无效，无法定义 LMDI 因子；未用零值替代' };
-  const gmvField = params.chainType === 'active' ? 'gmv_usd' : 'renew_amount_usd';
-  const chainBefore = sum(params.chainType==='renewal' ? renewalTotalsRows(previous) : previous, gmvField),
-    chainAfter = sum(params.chainType==='renewal' ? renewalTotalsRows(current) : current, gmvField);
-  if (chainBefore == null || chainAfter == null) return { ...empty, dates, total, reason: '链路金额不可用' };
   const effectSum = factors.reduce((n, factor) => n + factor.effect!, 0);
-  const chainDelta = (chainAfter - chainBefore) / days;
-  if (Math.abs(effectSum - chainDelta) > 1e-7 * Math.max(1, Math.abs(chainDelta)))
+  if (Math.abs(effectSum - total.delta) > 1e-7 * Math.max(1, Math.abs(total.delta)))
     return { ...empty, dates, total, reason: 'LMDI 与链路金额未守恒' };
+  // Coverage reference only. Keep the nullable field for previously opened clients.
   const residual = {
-    baseline: total.baseline - chainBefore / days,
-    current: total.current - chainAfter / days,
-    effect: total.delta - effectSum,
-    contribution: share(total.delta - effectSum, total.delta),
+    baseline: paymentTotal.baseline - total.baseline,
+    current: paymentTotal.current - total.current,
+    effect: paymentTotal.delta - total.delta,
+    contribution: null,
   };
   const creationGroupKey = (row: Row) =>
     params.chainType === 'active'
@@ -323,6 +325,7 @@ export function buildChainComparison(
     comparison: params,
     dates,
     total,
+    paymentTotal,
     residual,
     factors,
     groups,

@@ -64,9 +64,20 @@ for (const chainType of ['active', 'renewal'])
         };
       }
       const factorEffect = d.factors.reduce((n, f) => n + f.effect, 0),
-        share = d.factors.reduce((n, f) => n + f.contribution, 0) + d.residual.contribution;
+        share = d.factors.reduce((n, f) => n + f.contribution, 0);
       if (d.total.delta !== 0 && Math.abs(share - 1) > 1e-10) throw Error('share mismatch');
-      results.push({ params, sides, pay: d.total, residual: d.residual, factorEffect, contributionSum: share });
+      if (d.residual.contribution !== null) throw Error('coverage must not have contribution');
+      for (const side of ['baseline', 'current'])
+        if (Math.abs(d.total[side] - sides[side].sourceAmount) > 1e-7) throw Error('total not chain GMV');
+      results.push({
+        params,
+        sides,
+        chain: d.total,
+        pay: d.paymentTotal,
+        residual: d.residual,
+        factorEffect,
+        contributionSum: share,
+      });
       if (platform === 'web' && mode === 'week') console.log(JSON.stringify(results.at(-1), null, 2));
     }
 writeFileSync(path + 'verified.json', JSON.stringify({ passed: true, comparisons: results.length, results }, null, 2));

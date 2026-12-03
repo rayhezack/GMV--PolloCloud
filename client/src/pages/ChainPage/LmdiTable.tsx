@@ -1,6 +1,6 @@
-import { type ChainComparison, type ChainFactor, contributionScales, residualWarning } from '@shared/chain-comparison';
-import { chainAccounting, chainFactorValue, preciseFactorValue } from '@shared/chain-accounting';
-import { metricValue, metricChange, signedMoney, share } from '@shared/format';
+import { type ChainComparison, type ChainFactor, contributionScales } from '@shared/chain-comparison';
+import { chainFactorValue, preciseFactorValue } from '@shared/chain-accounting';
+import { metricValue, metricChange, signedMoney } from '@shared/format';
 import { DataTable, DivergingBar, InfoTip, PanelHeader, PeriodHeading } from '@/components/system';
 import { Table2 } from 'lucide-react';
 
@@ -12,7 +12,6 @@ type Props = {
 };
 export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
   const { mode, chainType } = data.comparison;
-  const accounting = chainAccounting(data);
   const scales = contributionScales(data, factor?.key || '');
   const roots = [
     {
@@ -22,23 +21,13 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
         data.comparison.lifecycle || data.comparison.countryTier || data.comparison.planTier
           ? '所选链路 GMV'
           : chainType === 'active'
-            ? '主动付费 GMV · 结果'
-            : '自动续订 GMV · 结果',
+            ? '主动付费链路 GMV'
+            : '自动续订链路 GMV',
       unit: 'currency' as const,
       baseline: data.total!.baseline,
       current: data.total!.current,
       effect: data.total!.delta,
       contribution: data.total!.delta === 0 ? null : 1,
-    },
-    {
-      id: 'chain',
-      kind: 'row' as const,
-      label: '链路 GMV · 因子合计',
-      unit: 'currency' as const,
-      baseline: accounting.baseline,
-      current: accounting.current,
-      effect: accounting.delta,
-      contribution: accounting.contribution,
     },
     ...data.factors.map((f) => ({ ...f, id: f.key, kind: 'child' as const })),
     ...(data.residual
@@ -46,7 +35,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
           {
             id: 'residual',
             kind: 'residual' as const,
-            label: '来源差额',
+            label: '未归因差额（覆盖参考）',
             unit: 'currency' as const,
             ...data.residual,
           },
@@ -56,9 +45,9 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
   const explanation = (
     <>
       主动付费：DAU × 付费墙曝光率 × 付费墙提交率 × 提交支付率 × 客单价。自动续订：到期用户数 × 续订率 ×
-      续订客单价。沿用线上加法 LMDI。贡献度 = GMV 贡献 ÷ 当前所选人群的有符号净变化；净变化为零时显示
-      —。因子乘积还原链路 GMV；因子合计贡献度加来源差额贡献度才是100%。来源差额为支付结果 GMV 与链路 GMV
-      的差额，不分摊给因子。周比较按相同业务日取日均。点击过程指标查看对应趋势。
+      续订客单价。贡献度 = 因子 GMV 贡献 ÷ 当前所选链路 GMV 的有符号净变化，各因子合计100%；
+      链路净变化为零时显示—。未归因差额仅用于核对链路与支付结果的覆盖情况，不参与拆解和贡献度计算。
+      周比较按相同业务日取日均。点击过程指标查看对应趋势。
     </>
   );
   return (
@@ -73,15 +62,6 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
           </button>
         }
       />
-      {residualWarning(data) && (
-        <span className="v62-explain-warning">
-          因子仅解释部分变化
-          <InfoTip>
-            来源差额贡献绝对值 ≥ {0.5} ×
-            因子贡献绝对值之和。该标签衡量变化中的可解释程度；与数据口径页的四周水平占比不同。
-          </InfoTip>
-        </span>
-      )}
       <DataTable
         rows={roots}
         columns={[
@@ -102,20 +82,11 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
               ) : (
                 <span>
                   {r.label}
-                  {r.id === 'chain' && (
-                    <InfoTip label="链路GMV核对">
-                      因子乘积与上方同口径下钻金额均对应本行；它与支付结果GMV之间的差额另列。因子贡献度之和等于本行贡献度，不一定为100%。
-                    </InfoTip>
-                  )}
                   {r.kind === 'total' && (
-                    <InfoTip label="支付结果GMV口径">
-                      按支付日统计的结果金额。链路GMV加来源差额等于本行；因子只分解链路金额。
-                    </InfoTip>
+                    <InfoTip label="链路GMV口径">来自链路表，与因子乘积及同范围人群/套餐下钻金额一致。</InfoTip>
                   )}
                   {r.kind === 'residual' && (
-                    <InfoTip>
-                      支付结果GMV − 链路GMV；来源差额贡献度加因子合计贡献度等于100%，净变化为零时不计算。
-                    </InfoTip>
+                    <InfoTip>支付结果GMV − 链路GMV，仅用于查看覆盖情况，不计算GMV贡献或贡献度。</InfoTip>
                   )}
                 </span>
               ),
@@ -166,7 +137,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
                         : 'positive'
                 }
               >
-                {signedMoney(r.effect)}
+                {r.kind === 'residual' ? '—' : signedMoney(r.effect)}
               </span>
             ),
           },
@@ -176,7 +147,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
               <span>
                 贡献度
                 <InfoTip label="贡献度合计口径">
-                  分母为支付结果GMV净变化。各因子加来源差额合计100%；链路GMV行为因子小计，不重复相加。显示舍入可能有尾差，可打开明细核对完整精度。
+                  分母为当前所选链路GMV净变化，各因子贡献度合计100%。未归因差额只反映覆盖，不参与计算。显示舍入可能有尾差，可打开明细核对完整精度。
                 </InfoTip>
               </span>
             ),
@@ -185,14 +156,14 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
             render: (r) =>
               r.kind === 'total' ? (
                 <span className="v62-total-share">{data.total!.delta === 0 ? '—' : '100%'}</span>
-              ) : r.id === 'chain' ? (
-                <span title={preciseFactorValue(r.contribution)}>{share(r.contribution)}</span>
+              ) : r.kind === 'residual' ? (
+                <span>—</span>
               ) : (
                 <DivergingBar
                   effect={r.effect}
                   value={r.contribution}
                   scaleMax={scales.root}
-                  variant={r.kind === 'residual' ? 'residual' : 'root'}
+                  variant="root"
                 />
               ),
           },

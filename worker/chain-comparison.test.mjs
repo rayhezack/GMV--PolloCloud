@@ -26,11 +26,15 @@ test('single-day LMDI selects exact dates and preserves the pay/chain residual',
     pay,
   );
   assert.equal(data.ready, true);
-  assert.equal(data.total.delta, 110);
+  assert.equal(data.total.delta, 100);
   close(data.factors.reduce((n, f) => n + f.effect, 0) + data.residual.effect, 110);
   close(data.residual.effect, 10);
   assert.equal(data.factors.length, 5);
-  assert.equal(data.groups[0].factors[4].contribution, 100 / 110);
+  close(data.total.current, 300);
+  close(data.paymentTotal.current, 340);
+  close(data.factors.reduce((n, f) => n + f.contribution, 0), 1);
+  assert.equal(data.residual.contribution, null);
+  assert.equal(data.groups[0].factors[4].contribution, 1);
   assert.deepEqual(data.dates, { baseline: [params.baseline], analysis: [params.analysis] });
 });
 test('missing date, platform or atomic value cannot become a zero baseline', () => {
@@ -50,20 +54,22 @@ test('missing date, platform or atomic value cannot become a zero baseline', () 
     false,
   );
 });
-test('signed root delta is the denominator, with zero-net change explicitly undefined', () => {
+test('only signed chain delta is the denominator, independent of payment delta', () => {
   const falling = [
     { period: params.baseline, gmv_usd: 400 },
     { period: params.analysis, gmv_usd: 300 },
   ];
   const data = buildChainComparison(params, [row(params.baseline, 200), row(params.analysis, 300)], falling);
-  close(data.factors[4].contribution, -1);
-  close(data.residual.contribution, 2);
+  close(data.factors[4].contribution, 1);
+  assert.equal(data.residual.contribution, null);
   const flat = buildChainComparison(
     params,
     [row(params.baseline, 200), row(params.analysis, 300)],
     pay.map((p) => ({ ...p, gmv_usd: 300 })),
   );
-  assert.ok(flat.factors.every((f) => f.contribution === null));
+  close(flat.factors.reduce((n, f) => n + f.contribution, 0), 1);
+  const chainFlat = buildChainComparison(params, [row(params.baseline, 200), row(params.analysis, 200)], pay);
+  assert.ok(chainFlat.factors.every((f) => f.contribution === null));
   assert.equal(flat.residual.contribution, null);
 });
 test('partial business weeks use the same observed weekdays on both sides', () => {
