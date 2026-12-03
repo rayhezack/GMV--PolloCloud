@@ -127,7 +127,7 @@ FROM parents JOIN countries USING(period,platform) JOIN channels USING(period,pl
 """,
     'freshness': """
 SELECT 'pay_type' source,MAX(period) last_day FROM pollo_da_fact_rows_read WHERE dataset='pay_type'
-UNION ALL SELECT 'renewal',MAX(period) FROM pollo_da_fact_rows_read WHERE dataset='renewal'
+UNION ALL SELECT 'renewal',MAX(period) FROM pollo_da_renewal_cohort_daily
 UNION ALL SELECT 'chain',MAX(period) FROM pollo_da_chain_funnel
 UNION ALL SELECT 'creative',MAX(period) FROM pollo_da_creation_overall_daily
 UNION ALL SELECT 'ads',MAX(period) FROM pollo_da_ads_delivery_daily

@@ -1,0 +1,24 @@
+{
+  "repo": "awesomeaicode/pollo/bigdata_etl",
+  "branch": "main",
+  "commit": "cfb53e551acfafdb4af32adc2f6e47348a91c053",
+  "retrieval": "CNB read-only commit archive",
+  "paths": [
+    "bigdata_dw/04_ADS/支付链路/Sq_ads_pollo_transaction_renewal_cohort_daily_dip.sql",
+    "bigdata_dw/04_ADS/支付链路/ddl_ads_pollo_transaction_renewal_cohort_daily_dip.sql",
+    "bigdata_dw/04_ADS/经营看板/Sq_ads_pollo_renewal_cohort_dip.sql",
+    "bigdata_dw/02_DWD/transaction/ddl_dwd_pollo_transaction_order_detail_view.sql",
+    "bigdata_dw/02_DWD/transaction/Sq_dwd_pollo_transaction_subscription_period_dip.sql",
+    "bigdata_dw/02_DWD/transaction/ddl_dwd_pollo_transaction_subscription_period_dip.sql",
+    "bigdata_dw/03_DWS/transaction/Sq_dws_pollo_transaction_subscription_renewal_dip.sql"
+  ],
+  "files_sha256": {
+    "Sq_ads_pollo_renewal_cohort_dip.sql": "e59726afedd7852a384a4afe7042555b7c2e00de4250bcc68ef036cd74a3d46f",
+    "Sq_ads_pollo_transaction_renewal_cohort_daily_dip.sql": "af59d8127ffe440d19716a0b00609ce26e5b8803a280d9e768d4df42aee2016e",
+    "Sq_dwd_pollo_transaction_subscription_period_dip.sql": "f32622f4873e9313821d2f868a0aad575aead1d0ec5530dd5ec92f51c23d6948",
+    "Sq_dws_pollo_transaction_subscription_renewal_dip.sql": "2ec87245a0777c64236bd24fbb4b4650a29fc3df00c91670e9d5b2a2f19ccbc2",
+    "ddl_ads_pollo_transaction_renewal_cohort_daily_dip.sql": "2c1c709981842a19737e74780ca2f48095160d84733c593a9438470602bd1952",
+    "ddl_dwd_pollo_transaction_order_detail_view.sql": "36d1c68e96fe3be9f0c4d848a2d4484e6d994ede342771a44638cb10124f8c09",
+    "ddl_dwd_pollo_transaction_subscription_period_dip.sql": "121ce7a59e09233ea0b762902e32f70e19d18ffa8bbe7b5b882279d722a08810"
+  }
+}

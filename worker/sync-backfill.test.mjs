@@ -144,34 +144,34 @@ test('explicit existing and absent dates both create a refresh; invalid dates ne
 test('day refresh replaces existing rows, inserts missing days, keeps neighboring days and rolls back a failed write', async () => {
   const { db, env } = fixture();
   try {
-    seed(db, 'renewal', '2026-10-19', 'web');
-    seed(db, 'renewal', '2026-10-20', 'web');
+    seed(db, 'creative', '2026-10-19', 'web');
+    seed(db, 'creative', '2026-10-20', 'web');
     const rows = [{ period: '2026-10-20', platform: 'web', active_uv: 123 }];
-    await worker.replaceFactRange(env, 'renewal', 'web', '2026-10-20', '2026-10-20', rows);
-    await worker.replaceFactRange(env, 'renewal', 'web', '2026-10-20', '2026-10-20', rows);
-    await worker.replaceFactRange(env, 'renewal', 'web', '2026-10-21', '2026-10-21', [{ ...rows[0], period: '2026-10-21' }]);
+    await worker.replaceFactRange(env, 'creative', 'web', '2026-10-20', '2026-10-20', rows);
+    await worker.replaceFactRange(env, 'creative', 'web', '2026-10-20', '2026-10-20', rows);
+    await worker.replaceFactRange(env, 'creative', 'web', '2026-10-21', '2026-10-21', [{ ...rows[0], period: '2026-10-21' }]);
     assert.deepEqual(db.prepare('SELECT period,COUNT(*) n,MAX(active_uv) uv FROM pollo_da_fact_rows GROUP BY period ORDER BY period').all().map(r => [r.period,r.n,r.uv]), [['2026-10-19',1,null],['2026-10-20',1,123],['2026-10-21',1,123]]);
     db.exec("CREATE TRIGGER fail_test BEFORE INSERT ON pollo_da_fact_rows WHEN NEW.active_uv=999 BEGIN SELECT RAISE(ABORT,'write failed'); END");
-    await assert.rejects(() => worker.replaceFactRange(env, 'renewal', 'web', '2026-10-20', '2026-10-20', [{ ...rows[0], active_uv: 999 }]), /write failed/);
+    await assert.rejects(() => worker.replaceFactRange(env, 'creative', 'web', '2026-10-20', '2026-10-20', [{ ...rows[0], active_uv: 999 }]), /write failed/);
     assert.equal(db.prepare("SELECT active_uv FROM pollo_da_fact_rows WHERE period='2026-10-20'").get().active_uv,123);
-    await assert.rejects(() => worker.replaceFactRange(env, 'renewal', 'web', '2026-10-20', '2026-10-20', []), /保留原数据/);
+    await assert.rejects(() => worker.replaceFactRange(env, 'creative', 'web', '2026-10-20', '2026-10-20', []), /保留原数据/);
   } finally { db.close(); }
 });
 
 test('range cursor checkpoints each completed day and writes only the current day', async () => {
   const { db, env } = fixture();
   try {
-    const job = worker.newSyncJob('date_range','2026-10-20','2026-10-21',['web'],['renewal']);
-    job.status = 'running'; job.steps[0].status = 'success'; job.writtenSteps = ['web-renewal']; job.rowsSynced = 12;
+    const job = worker.newSyncJob('date_range','2026-10-20','2026-10-21',['web'],['creative']);
+    job.status = 'running'; job.steps[0].status = 'success'; job.writtenSteps = ['web-creative']; job.rowsSynced = 12;
     db.prepare("INSERT INTO sync_jobs VALUES(?,'running',?,0,0)").run(job.runId, JSON.stringify(job));
-    await worker.stageSyncRows(env, job.runId, 'web-renewal', [{ period:'2026-10-20',platform:'web',active_uv:100 }]);
+    await worker.stageSyncRows(env, job.runId, 'web-creative', [{ period:'2026-10-20',platform:'web',active_uv:100 }]);
     await worker.runBaseSyncStep(env, job);
     const saved = JSON.parse(db.prepare('SELECT payload FROM sync_jobs').get().payload);
     assert.equal(saved.currentDate,'2026-10-21'); assert.equal(saved.completedRows,12); assert.equal(saved.status,'queued');
     assert.equal(saved.steps[0].status,'waiting'); assert.deepEqual(saved.writtenSteps,[]);
-    seed(db,'renewal','2026-10-20','web');
+    seed(db,'creative','2026-10-20','web');
     saved.status = 'running'; saved.steps[0].status='success';
-    await worker.stageSyncRows(env, job.runId, 'web-renewal', [{ period:'2026-10-21',platform:'web',active_uv:200 }]);
+    await worker.stageSyncRows(env, job.runId, 'web-creative', [{ period:'2026-10-21',platform:'web',active_uv:200 }]);
     await worker.runBaseSyncStep(env, saved);
     assert.equal(saved.rowsSynced,13); assert.equal(saved.currentDate,'2026-10-21');
     assert.deepEqual(db.prepare('SELECT period,active_uv FROM pollo_da_fact_rows ORDER BY period').all().map(r=>[r.period,r.active_uv]), [['2026-10-20',null],['2026-10-21',200]]);

@@ -1,0 +1,42 @@
+-- 由 Sq_ 文件头 DDL 生成, 两处保持一致
+CREATE TABLE IF NOT EXISTS ads_pollo_transaction_renewal_cohort_daily_dip (
+  stat_date                     DATE            COMMENT '到期日(订阅周期真实结束日, cohort 基准日)',
+  etl_time                      TIMESTAMP       COMMENT 'ETL写入时间',
+  platform_type                 STRING          COMMENT '付费端(本周期扣款端): WEB|IOS|ANDROID|UNKNOWN|APP(IOS+ANDROID)|ALL 汇总',
+  plan_cycle                    STRING          COMMENT '套餐周期(商品维): WEEKLY|MONTHLY|ANNUAL|UNKNOWN|ALL',
+  plan_tier                     STRING          COMMENT '套餐档位(商品维): ULTRA|PRO|LITE 等|UNKNOWN|ALL',
+  renew_stage                   STRING          COMMENT '续订阶段: FIRST 首续(此前没有自动扣费续订)|REPEAT 复续|ALL',
+  borderline_tag                STRING          COMMENT '擦边: BORDERLINE_RAW|NON_BORDERLINE_RAW|ALL(擦边标签表宽口径, 截至到期日)',
+  expire_sub_cnt                BIGINT          COMMENT '到期订阅数(续订率分母; 周期中途被接替的、没付成功的不算)',
+  expire_user_cnt               BIGINT          COMMENT '到期用户数',
+  expire_amount_usd             DECIMAL(18,4)   COMMENT '应续金额美元(变更单用 SKU 标价, 缺标价用上一周期实收兜底)',
+  renew_same_day_sub_cnt        BIGINT          COMMENT '当日续订订阅数: 下一周期在[到期日-1, 到期日]出现',
+  renew_same_day_user_cnt       BIGINT          COMMENT '当日续订用户数',
+  renew_same_day_amount_usd     DECIMAL(18,4)   COMMENT '当日续费金额美元(下一周期扣款实收)',
+  renew_7d_sub_cnt              BIGINT          COMMENT '7日续订订阅数: 下一周期在[到期日-1, 到期日+7]出现; 只看 is_7d_closed = 1',
+  renew_7d_user_cnt             BIGINT          COMMENT '7日续订用户数',
+  renew_7d_amount_usd           DECIMAL(18,4)   COMMENT '7日续费金额美元',
+  renew_7d_auto_sub_cnt         BIGINT          COMMENT '7日续订中续上那一笔是自动扣费(RENEW)',
+  renew_7d_upgrade_sub_cnt      BIGINT          COMMENT '7日续订中续上那一笔是升级(UPGRADE)',
+  renew_7d_reset_sub_cnt        BIGINT          COMMENT '7日续订中续上那一笔是重置订阅周期(CYCLE_RESET)',
+  renew_7d_downgrade_sub_cnt    BIGINT          COMMENT '7日续订中续上那一笔是降级(DOWNGRADE); 四项之和 = renew_7d_sub_cnt',
+  resub_7d_sub_cnt              BIGINT          COMMENT '7日内新开订阅: 7日内没续订, 但用户在本周期内至到期日+7 新开了订阅(NEW_SUB/RESUBSCRIBE); + renew_7d_sub_cnt = 用户层面 7 日留存',
+  renew_month_sub_cnt           BIGINT          COMMENT '到期月内续订订阅数: 下一周期在[到期日-1, 到期月月底]出现',
+  renew_month_user_cnt          BIGINT          COMMENT '到期月内续订用户数',
+  renew_month_amount_usd        DECIMAL(18,4)   COMMENT '到期月内续费金额美元',
+  price_fallback_sub_cnt        BIGINT          COMMENT '应续金额用了兜底的到期订阅数(变更单缺标价, 或本周期没有扣款金额; 大时金额续费率谨慎看)',
+  is_7d_closed                  INT             COMMENT '1-是|0-否；7日指标已定格(到期日+7 <= 业务日)',
+  platform_type_name            STRING          COMMENT '付费端展示名(码表 PLATFORM / PLATFORM_GROUP): 网页|iOS|安卓|App|未知|汇总; 11-05 新增',
+  plan_cycle_name               STRING          COMMENT '套餐周期展示名(码表 PLAN_CYCLE): 周付|月付|年付|未知|汇总; 11-05 新增',
+  plan_tier_name                STRING          COMMENT '套餐档位展示名(码表 PLAN_TIER): Lite|Pro|Ultra|未知|汇总 等; 11-05 新增',
+  renew_stage_name              STRING          COMMENT '续订阶段展示名(码表 RENEW_STAGE): 首续|复续|汇总; 11-05 新增',
+  borderline_tag_name           STRING          COMMENT '擦边展示名(码表 BORDERLINE_TAG): 擦边用户|非擦边用户|汇总; 11-05 新增',
+  renew_same_day_auto_sub_cnt   BIGINT          COMMENT '当日自动扣费续订订阅数: 当日续订里, 续上那一笔是自动扣费(RENEW); 11-23 新增',
+  renew_same_day_auto_user_cnt  BIGINT          COMMENT '当日自动扣费续订用户数; 11-23 新增',
+  renew_same_day_auto_amount_usd DECIMAL(18,4)  COMMENT '当日自动扣费金额美元(续上那一笔实收); 11-23 新增',
+  renew_7d_auto_user_cnt        BIGINT          COMMENT '7日自动扣费续订用户数(订阅数见 renew_7d_auto_sub_cnt); 只看 is_7d_closed = 1; 11-23 新增',
+  renew_7d_auto_amount_usd      DECIMAL(18,4)   COMMENT '7日自动扣费金额美元(续上那一笔实收); 11-23 新增'
+)
+COMMENT '交易域续订 cohort 日报(DA 4.3): 到期日x端x周期x档位x续订阶段x擦边; 每日重写近 40 个到期日'
+PARTITIONED BY (p_date STRING COMMENT '到期日 yyyymmdd')
+LIFECYCLE 36500;

@@ -1,3 +1,4 @@
+import { renewalTotalsRows } from '../shared/renewal-source.ts';
 import { chainDriverEffects, lmdiDriverEffects, type ChainFactors } from './chain-attribution.ts';
 import { decomposeRate, decomposeCount, netChangeShare } from '../shared/rate-attribution.ts';
 
@@ -215,6 +216,7 @@ export function buildReportEvidence(window: ReportWindow, sources: EvidenceSourc
 
   const renewalAtoms = (rows: EvidenceRow[]) => ({ expire: sum(rows, 'expire_user_cnt'), paid: sum(rows, 'renew_user_cnt'), gmv: sum(rows, 'renew_amount_usd') });
   const renewalScope = (id: string, label: string, rows: EvidenceRow[]) => {
+    rows = renewalTotalsRows(rows);
     const p = pair(rows), raw = { baseline: renewalAtoms(p.baseline), current: renewalAtoms(p.current) };
     const completeness = coverage({ ...sources.renewal, rows });
     const values = (side: keyof Pair) => ({ expiry: raw[side].expire == null ? null : raw[side].expire! / days[side], rate: ratio(raw[side].paid, raw[side].expire), aov: quotient(raw[side].gmv, raw[side].paid) });
@@ -227,12 +229,12 @@ export function buildReportEvidence(window: ReportWindow, sources: EvidenceSourc
     return { id, label, available: completeness.complete, missingDates: completeness.missing, raw, gmv, lmdi: { valid, reason: valid ? '' : '本组日期不完整、原子数据缺失或比率分母为零；不补零，不用整体续订因子替代', factors, sameDirection: factors.filter(f => f.contribution != null && f.contribution > 0).sort((a,b) => b.contribution! - a.contribution!).map(f => f.id), offsets: factors.filter(f => f.contribution != null && f.contribution < 0).map(f => f.id) } };
   };
   const renewal = renewalScope('renewal', '', sources.renewal.rows);
-  const renewalProductTypes = [...new Set(sources.renewal.rows.map(row => productTier(row.plan_tier)))].map(key => {
+  const renewalProductTypes = [...new Set(sources.renewal.rows.filter(row=>row.plan_tier!=='ALL').map(row => productTier(row.plan_tier)))].map(key => {
     const rows = sources.renewal.rows.filter(row => productTier(row.plan_tier) === key);
     return { ...renewalScope(`renewal.productType.${key}`, key, rows), key, sourceLabels: [...new Set(rows.map(row => text(row.plan_tier)))], cycles: [...new Set(rows.map(row => dimension(row.plan_cycle)))] };
   });
-  if (sourceCoverage.renewal.complete) for (const side of ['baseline','current'] as const) for (const field of ['expire','paid','gmv'] as const) {
-    if (renewal.raw[side][field] != null && renewalProductTypes.every(t => t.raw[side][field] != null)) check(`renewal.productTypes.${side}.${field}`, near(renewalProductTypes.reduce((n, t) => n + t.raw[side][field]!, 0), renewal.raw[side][field]!), '全部档位原子数与本来源续订总表守恒，不跨来源对账');
+  if (sourceCoverage.renewal.complete) for (const side of ['baseline','current'] as const) for (const field of (sources.renewal.rows.some(row=>row.plan_tier==='ALL') ? ['gmv'] : ['expire','paid','gmv']) as Array<'expire'|'paid'|'gmv'>) {
+    if (renewal.raw[side][field] != null && renewalProductTypes.every(t => t.raw[side][field] != null)) check(`renewal.productTypes.${side}.${field}`, Math.abs(renewalProductTypes.reduce((n,t)=>n+t.raw[side][field]!,0)-renewal.raw[side][field]!) <= Math.max(0.0001*sources.renewal.rows.length,1e-8*Math.abs(renewal.raw[side][field]!)), '金额按本来源汇总核验；各档位去重人数不要求可加，不跨来源对账');
   }
 
   const mappingApplicable = window.startDate >= confirmedCountryMapping.validFrom && window.endDate <= confirmedCountryMapping.validThrough;
@@ -280,7 +282,7 @@ export function buildReportEvidence(window: ReportWindow, sources: EvidenceSourc
     sources: sourceCoverage, checks,
     revenue: { total: revenue, items: revenueItems, activeTypes, renewalTypes, renewalTypeRanking: { sameDirection: renewalTypes.filter(t => t.contribution != null && t.contribution > 0).sort((a,b) => b.contribution! - a.contribution!).map(t => t.id), offsets: renewalTypes.filter(t => t.contribution != null && t.contribution < 0).map(t => t.id), denominator: renewalRevenue.id }, rule: '总GMV包含API；API独立列项且不进入主动付费漏斗' },
     activeChain: { total: allChain, ...(isDay ? { creationTiers: groups } : { lifecycle: groups }), dauCountries: overallCountries, payRate: overallPayRate, coverage: { resultGmv: activeRevenue, chainGmv: allChain.gmv, gap, gapRate, note: '支付结果汇总实际收入；链路仅包含能够按行为时间顺序串联的部分。差额保留，不分配给链路因子。', threePercentIsBlockingThreshold: false } },
-    renewal: { ...renewal, productTypes: renewalProductTypes, typeCorrespondence: { status: 'confirmed', resultDimension: 'product_type', chainDimension: 'plan_tier', chainTierDefinition: '到期时的原订阅档位', sameNameTypes: ['Ultra', 'Pro', 'Lite'], confirmedBy: '用户于2026-11-09明确确认：到期时的原订阅档位，可以按照同名类型对应分析。', otherTypes: '其他及未知类型保留原名，未取得对应关系时不自行映射。' }, note: '按到期cohort统计，不等于按支付日期统计的自动续订收入；按各自来源分别计算贡献，不换算影响。Ultra/Pro/Lite已由用户确认可按同名类型对应分析；链路档位为到期时的原订阅档位，不代表续订后的目标档位。' },
+    renewal: { ...renewal, productTypes: renewalProductTypes, typeCorrespondence: { status: 'confirmed', resultDimension: 'product_type', chainDimension: 'plan_tier', chainTierDefinition: '到期时的原订阅档位', sameNameTypes: ['Ultra', 'Pro', 'Lite'], confirmedBy: '用户于2026-11-09明确确认：到期时的原订阅档位，可以按照同名类型对应分析。', otherTypes: '其他及未知类型保留原名，未取得对应关系时不自行映射。' }, note: '续订链路使用7d自动扣费金额与人数；整体取ALL去重汇总，档位人数不可加。按到期cohort统计，不等于按支付日期统计的自动续订收入；按各自来源分别计算贡献，不换算影响。Ultra/Pro/Lite已由用户确认可按同名类型对应分析；链路档位为到期时的原订阅档位，不代表续订后的目标档位。' },
     ads: { available: sourceCoverage.ads.complete, mapping: { ...confirmedCountryMapping, applicable: mappingApplicable }, totals: sourceCoverage.ads.complete ? adsTotal : [], countries: adsCountries, tiers: adsTiers, limitation: '点击不等于DAU，投放注册不等于链路注册新用户活跃。未桥接同一用户及归属日期，不给点击到注册漏斗或DAU因果解释比例。' },
     creation: { available: sourceCoverage.creation.complete, metrics: creation, functions: functionGroups, functionCountsReconcile: functionChecks.length > 0 && functionChecks.every(Boolean), retention, limitation: '创作与支付链路尚未关联同一批用户；功能UV不可相加。成功率分母沿用现有任务总数定义，未改成有效任务数。' },
     productActions: actions,

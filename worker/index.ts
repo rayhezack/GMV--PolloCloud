@@ -1,3 +1,6 @@
+import { RENEWAL_COLUMNS, renewalRefreshRanges, renewalTotalsRows } from '../shared/renewal-source.ts';
+import { buildRenewalSql } from '../server/modules/maxcompute/renewal-sql.ts';
+import { renewalRowsByDate, publishRenewalRows } from './renewal-store.ts';
 import { readDataCoverage, coverageQuery } from './data-coverage';
 import type { DashboardPlatform } from '../shared/api.interface';
 import { DAILY_DATASETS, type DailyDataset } from '../shared/daily-data';
@@ -158,7 +161,7 @@ async function cachedDashboardResponse(env: Env, request: Request, context: { wa
   const url = new URL(request.url);
   url.searchParams.delete('cacheBust');
   url.searchParams.sort();
-  const version = url.pathname === '/api/dashboard/chain-funnel' ? 'v13-chain-day' : url.pathname === '/api/dashboard/attributions' ? 'v9-lmdi' : url.pathname === '/api/dashboard/payment-analysis' ? 'v10-payment-orders' : url.pathname === '/api/dashboard/creative-overview' ? 'v10-creative-summary' : url.pathname === '/api/dashboard/overview' ? 'v9-bounded-renewal' : url.pathname === '/api/dashboard/ads-overview' ? 'v6-ads-lazy' : url.pathname === '/api/dashboard/gmv-anomalies' ? 'v5-anomaly-scope' : url.pathname === '/api/dashboard/payment-trend' ? 'v6-payment-orders' : 'v3';
+  const version = url.pathname === '/api/dashboard/chain-funnel' ? 'v13-chain-day' : url.pathname === '/api/dashboard/attributions' ? 'v10-renewal-7d' : url.pathname === '/api/dashboard/payment-analysis' ? 'v10-payment-orders' : url.pathname === '/api/dashboard/creative-overview' ? 'v10-creative-summary' : url.pathname === '/api/dashboard/overview' ? 'v10-renewal-7d' : url.pathname === '/api/dashboard/ads-overview' ? 'v6-ads-lazy' : url.pathname === '/api/dashboard/gmv-anomalies' ? 'v5-anomaly-scope' : url.pathname === '/api/dashboard/payment-trend' ? 'v6-payment-orders' : 'v3';
   const key = `${version}:${url.pathname}?${url.searchParams}`;
   const isCacheablePayload = (payload: string) => {
     if (!['/api/dashboard/chain-funnel','/api/dashboard/creative-overview','/api/dashboard/ads-overview'].includes(url.pathname)) return true;
@@ -540,6 +543,14 @@ async function clearFactRange(env: Env, dataset: string, startDate: string, endD
 
 async function replaceFactRange(env: Env, dataset: string, platform: string, startDate: string, endDate: string, rows: D1Row[]) {
   if ((dataset === 'pay_type' || dataset === 'chain') && !rows.length) throw new Error('中间表返回空结果，已阻止覆盖已有数据');
+  if (dataset === 'renewal') {
+    if (endDate < '2026-05-26') return 0;
+    startDate = startDate < '2026-05-26' ? '2026-05-26' : startDate;
+    if (!env.DB?.batch) throw new Error('续订同步需要批量事务');
+    const columns = [...RENEWAL_COLUMNS,'source_row_count'];
+    const payload = {column_names:columns,rows:rows.map(row=>columns.map(key=>row[key]))};
+    return publishRenewalRows(env.DB,renewalRowsByDate(payload as Parameters<typeof renewalRowsByDate>[0],startDate,endDate,platform),platform);
+  }
   if (dataset === 'chain') return replaceChainRange(env, platform, startDate, endDate, rows);
   if (dataset === 'pay_type') return replacePaymentRange(env, platform, startDate, endDate, rows);
   if (!env.DB?.batch) throw new Error('同步需要 D1 批量事务');
@@ -667,6 +678,14 @@ async function dailyRows(env: Env, table: 'pay_type_daily' | 'chain_daily' | 'cr
   // Every chain consumer (reports, coverage, anomalies and exports included)
   // reads the same enriched source. Missing dates must never fall back to an
   // older definition just because the old snapshot contains more days.
+  if (table === 'renewal_daily') {
+    const conditions=['platform_type=?'];
+    const scope=params.deviceType ? params.deviceType.toUpperCase() : (params.platform || 'all').toUpperCase();
+    const binds: unknown[]=[scope];
+    if(params.startDate){conditions.push('period>=?');binds.push(params.startDate);}
+    if(params.endDate){conditions.push('period<=?');binds.push(params.endDate);}
+    return queryRows(env,`SELECT * FROM pollo_da_renewal_daily_read WHERE ${conditions.join(' AND ')} ORDER BY period`,...binds);
+  }
   if (table === 'chain_daily') {
     const conditions = ['1=1'];
     const binds: unknown[] = [];
@@ -705,6 +724,10 @@ async function latestDailyPeriod(
   env: Env,
   table: 'pay_type_daily' | 'chain_daily' | 'creative_daily' | 'renewal_daily',
 ) {
+  if (table === 'renewal_daily') {
+    const rows = await queryRows(env,"SELECT MAX(period) AS period FROM pollo_da_renewal_daily_read WHERE platform_type='ALL' AND plan_tier='ALL'");
+    return asText(rows[0]?.period);
+  }
   if (table === 'chain_daily') {
     const rows = await queryRows(env, 'SELECT MAX(period) AS period FROM pollo_da_chain_funnel');
     return asText(rows[0]?.period);
@@ -837,6 +860,7 @@ function renewalDriverEffects(
 }
 
 function sumRenewal(rows: D1Row[]) {
+  rows = renewalTotalsRows(rows);
   return {
     expireUserCnt: sum(rows.map((row) => asNumber(row.expire_user_cnt))),
     renewUserCnt: sum(rows.map((row) => asNumber(row.renew_user_cnt))),
@@ -1060,7 +1084,7 @@ async function overview(env: Env, request: Request) {
     const periods = groupByPeriod(pay, granularity);
     const points = payTrend(pay.map(row => ({ ...row, period: trendPeriod(row, granularity) })), periods, days);
     if (url.searchParams.get('includeRenewal') === 'true') {
-      const records = renewalPlatformRows(await queryRows(env, `SELECT period,week_start,platform_type,SUM(expire_user_cnt) AS expire_user_cnt,SUM(renew_user_cnt) AS renew_user_cnt,SUM(renew_amount_usd) AS renew_amount_usd FROM pollo_da_fact_rows WHERE dataset='renewal' AND platform=? AND period BETWEEN ? AND ? GROUP BY period,week_start,platform_type`, platform,startDate,endDate), platform, deviceType);
+      const records = renewalPlatformRows(await dailyRows(env,'renewal_daily',{platform,startDate,endDate,deviceType}), platform, deviceType);
       return json({ trend: [], payTypeTrend: points.map(point => {
         const group = records.filter(row => trendPeriod(row, granularity) === point.period);
         const totals = sumRenewal(group);
@@ -1077,7 +1101,7 @@ async function overview(env: Env, request: Request) {
   const [funnel, pay, renewalRecords] = await Promise.all([
     queryRows(env, `SELECT * FROM pollo_da_chain_funnel WHERE ${funnelConditions.join(' AND ')} ORDER BY period`, ...funnelBinds),
     overviewPayRows(env, { platform, startDate, endDate, deviceType }),
-    dailyRows(env, 'renewal_daily', { platform, startDate, endDate }),
+    dailyRows(env, 'renewal_daily', { platform, startDate, endDate, deviceType }),
   ]);
   const payForTrend = pay.map((row) => ({ ...row, period: trendPeriod(row, granularity) }));
   const renewal = renewalPlatformRows(renewalRecords, platform, deviceType)
@@ -2115,7 +2139,7 @@ async function attributions(env: Env, request: Request) {
   }
 
   if (chainType === 'renewal') {
-    const sourceRows = await dailyRows(env, 'renewal_daily', { platform, startDate, endDate });
+    const sourceRows = await dailyRows(env, 'renewal_daily', { platform, startDate, endDate, deviceType });
     const filteredRows = renewalPlatformRows(sourceRows, platform, deviceType)
       .filter((row) => !planTier || asText(row.plan_tier).toUpperCase() === planTier);
     const rows = alignComparisonWeekdays(
@@ -2306,6 +2330,7 @@ async function latestSync(env: Env) {
 
 // Presence checks return at most three rows per day, never financial payloads.
 async function syncCoverage(env: Env, sheet: DailySheet, startDate: string, endDate: string) {
+  if(sheet==='renewal_daily') return queryRows(env,`SELECT DISTINCT period,platform FROM pollo_da_renewal_daily_read WHERE period BETWEEN ? AND ? AND plan_tier='ALL' AND platform_type IN ('ALL','WEB','APP')`,startDate,endDate);
   if (sheet === 'chain_daily') {
     return queryRows(env, `WITH coverage AS (
       SELECT period, platform FROM pollo_da_chain_funnel WHERE period BETWEEN ? AND ? GROUP BY period, platform
@@ -2431,6 +2456,10 @@ const MAXCOMPUTE_NUMBER_FIELDS = new Set([
 ]);
 
 async function pullDailyFacts(env: Env, platform: string, dataset: DatasetKind, startDate: string, endDate: string): Promise<D1Row[]> {
+  if(dataset==='renewal'){
+    if(endDate<'2026-05-26') return [];
+    startDate=startDate<'2026-05-26'?'2026-05-26':startDate;
+  }
   if ((dataset === 'pay_type' || dataset === 'chain') && startDate !== endDate) {
     const rows: D1Row[] = [];
     for (let day = startDate; day <= endDate; day = shiftDate(day, 1)) rows.push(...await pullDailyFacts(env, platform, dataset, day, day));
@@ -2940,6 +2969,12 @@ async function runScheduledSync(env: Env, datasets: SyncDataset[], date?: string
   return !ownsRequestedDatasets && status.status==='success' ? {...status,status:'queued' as const} : status;
 }
 
+async function syncRenewalRange(env: Env, start: string, end: string) {
+  if (!env.DB?.batch) throw new Error('续订同步需要批量事务');
+  const payload=await new AnalyticsClient(env).executeCompleteSql(buildRenewalSql(start,end));
+  return publishRenewalRows(env.DB,renewalRowsByDate(payload,start,end));
+}
+
 async function syncAdsRange(env: Env, start: string, end = start): Promise<number> {
   if (!env.DB?.batch) throw new Error('广告同步需要 D1 批量事务');
   const payload = await new AnalyticsClient(env).executeCompleteSql(buildAdsSql(start, end));
@@ -3123,7 +3158,8 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
     const date = shiftDate(day,-1);
     const ads = adsRefreshRanges(day).map(range=>`ads:${range.start}:${range.end}`);
     const creation = [...new Set([...Array.from({length:4},(_,i)=>shiftDate(date,-i)),shiftDate(date,-7),shiftDate(date,-30)])];
-    const fresh: RefreshBatch = {day,tasks:['facts:'+LIGHT_SYNC_DATASETS.filter(dataset=>dataset!=='ads').join(','),'actions',...(['pay_type','chain','creative'].map(d=>'facts:'+d)),...ads,...creation.filter(d=>d!==date).map(d=>'creation:'+d)],cursor:0,status:'running'};
+    const renewal=renewalRefreshRanges(day).map(range=>`renewal:${range.start}:${range.end}`);
+    const fresh: RefreshBatch = {day,tasks:[`creation:${date}`,...renewal,'actions',...(['pay_type','chain','creative'].map(d=>'facts:'+d)),...ads,...creation.filter(d=>d!==date).map(d=>'creation:'+d)],cursor:0,status:'running'};
     // A delayed previous day must not make us miss today's 08:00 start. Manual
     // retries resume the failed cursor; already successful work is not restarted.
     await env.DB.prepare(`INSERT INTO daily_refresh_batches(day,payload,updated_at) VALUES(?,?,?)
@@ -3181,8 +3217,9 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
       return result.status==='success';
     }
     const [source,date,endDate=date]=task.split(':');
-    const refreshKey=source==='ads'?`${date}/${endDate}`:date;
-    const attempt=await claimSourceRefresh(env,source==='ads'?'ads':'creation',refreshKey);
+    const refreshKey=source==='ads'||source==='renewal'?`${date}/${endDate}`:date;
+    const refreshSource=source==='ads'?'ads':source==='renewal'?'renewal':'creation';
+    const attempt=await claimSourceRefresh(env,refreshSource,refreshKey);
     if(attempt===null) {
       const state=await env.DB!.prepare('SELECT status,refreshed_day FROM source_refresh_state WHERE source=? AND period=?')
         .bind(source,refreshKey).first<{status:string;refreshed_day:string}>();
@@ -3190,10 +3227,10 @@ export async function dailyDataRefresh(env: Env, start = false, force = false) {
       throw new Error(`${source} ${date} 正在执行或等待重试，请检查源任务后手动继续每日批次`);
     }
     try {
-      if(source==='ads')await syncAdsRange(env,date,endDate);else await syncCreationChainDate(env,date);
-      await finishSourceRefresh(env,source==='ads'?'ads':'creation',refreshKey,attempt,true);
-      await invalidateDashboardCache(env); return true;
-    } catch(error) {await finishSourceRefresh(env,source==='ads'?'ads':'creation',refreshKey,attempt,false);throw error;}
+      if(source==='ads')await syncAdsRange(env,date,endDate);else if(source==='renewal')await syncRenewalRange(env,date,endDate);else await syncCreationChainDate(env,date);
+      await finishSourceRefresh(env,refreshSource,refreshKey,attempt,true);
+      await invalidateDashboardCache(env,source==='renewal'); return true;
+    } catch(error) {await finishSourceRefresh(env,refreshSource,refreshKey,attempt,false);throw error;}
   },save); } finally {await env.DB.prepare('UPDATE daily_refresh_batches SET lease_until=0 WHERE day=? AND lease_until=?').bind(batch.day,lease).run();}
 }
 
@@ -3222,7 +3259,7 @@ async function cronHandler(
     if (platform) await queueWeeklyReport(env, platform);
     // Optional creative/advertising refreshes must not hold complete revenue,
     // funnel and renewal evidence hostage. Diagnosis validates D1 evidence itself.
-    if(batch?.status==='running' && batch.tasks.slice(batch.cursor).some(task=>task==='actions' || /^facts:.*(pay_type|chain|renewal)/.test(task)))return json({ok:true,task:'daily-data-continuation',batch});
+    if(batch?.status==='running' && batch.tasks.slice(batch.cursor).some(task=>task==='actions' || task.startsWith('renewal:') || /^facts:.*(pay_type|chain|renewal)/.test(task)))return json({ok:true,task:'daily-data-continuation',batch});
   }
   if (path === '/api/cron/daily-diagnoses' || path === '/api/cron/reports') {
     // Do not return streaming headers early: the platform scheduler can record

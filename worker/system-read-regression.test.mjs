@@ -27,6 +27,7 @@ function fixture() {
     '0010_pay_type_subscription_tier.sql',
     '0011_middle_table_dimensions.sql',
     '0031_ads_delivery.sql',
+    '0032_renewal_cohort.sql',
     '0013_creation_chain.sql',
     '0015_payment_registration.sql',
     '0017_payment_sync_stage.sql',
@@ -267,8 +268,8 @@ test('headline renewal aggregation preserves selected device users without trans
       ['ANDROID', 200, 90],
     ])
       db.prepare(
-        `INSERT INTO pollo_da_fact_rows(dataset,source_record_id,period,week_start,platform,dataset_kind,platform_type,expire_user_cnt,renew_user_cnt,renew_amount_usd,fields_json,updated_at) VALUES('renewal',?,'2026-11-03','2026-10-31','app','daily',?,?,?,10,'{}',0)`,
-      ).run(type, type, expire, renew);
+        `INSERT INTO pollo_da_renewal_cohort_daily VALUES('2026-11-03','2026-10-31','2026-11-06',?,'ALL','ALL',?,?,100,?,?,10,?,?,10,0.1,0.1,?,1,'fixture',0)`,
+      ).run(type,expire,expire,renew,renew,renew,renew,renew/expire);
     const params = {
       view: 'cards',
       includeRenewal: 'true',
@@ -285,7 +286,7 @@ test('headline renewal aggregation preserves selected device users without trans
     });
     assert.deepEqual([app.payTypeTrend[0].expireUserCnt, app.payTypeTrend[0].renewalRate], [300, 0.5]);
     assert.deepEqual([ios.payTypeTrend[0].expireUserCnt, ios.payTypeTrend[0].renewalRate], [100, 0.6]);
-    assert.ok(calls.filter((c) => c.sql.includes("dataset='renewal'")).every((c) => !c.sql.includes('fields_json')));
+    assert.ok(calls.filter((c) => c.sql.includes("pollo_da_renewal_daily_read")).every((c) => !c.sql.includes('fields_json')));
   } finally {
     db.close();
   }

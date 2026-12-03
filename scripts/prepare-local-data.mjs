@@ -12,7 +12,7 @@ const directory = path.join(root, '.local-data');
 const exec = promisify(execFile);
 const tables = [
   'pollo_da_fact_rows', 'pollo_da_chain_funnel', 'pollo_da_chain_breakdown',
-  'pollo_da_ads_delivery_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily',
+  'pollo_da_renewal_cohort_daily', 'pollo_da_ads_delivery_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily',
   'pollo_da_reports', 'pollo_da_product_actions',
   'pollo_da_product_action_details', 'product_action_sync_state',
 ];
@@ -48,7 +48,7 @@ for (const row of schema) db.exec(row.sql);
 db.exec(await readFile(path.join(root, 'db/0002_dashboard_response_cache.sql'), 'utf8'));
 db.exec(await readFile(path.join(root, 'db/0003_report_jobs.sql'), 'utf8'));
 db.exec(await readFile(path.join(root, 'db/0004_sync_jobs.sql'), 'utf8'));
-for (const migration of ['0015_payment_registration.sql','0016_chain_sync_stage.sql','0017_payment_sync_stage.sql','0030_payment_registration_orders.sql','0022_single_payment_facts.sql']) db.exec(await readFile(path.join(root,'db',migration),'utf8'));
+for (const migration of ['0015_payment_registration.sql','0016_chain_sync_stage.sql','0017_payment_sync_stage.sql','0030_payment_registration_orders.sql','0022_single_payment_facts.sql','0032_renewal_cohort.sql']) db.exec(await readFile(path.join(root,'db',migration),'utf8'));
 const statements = new Map();
 for (const table of tables) {
   const columns = db.prepare(`PRAGMA table_info(${table})`).all().map((row) => row.name);
@@ -70,7 +70,7 @@ for (const table of tables) {
   if (table === 'pollo_da_fact_rows') {
     // Payments are freshly aggregated below; chain readers use enriched tables.
     // Retain legacy sources only where no equivalent replacement exists.
-    for (const dataset of ['creative', 'renewal']) {
+    for (const dataset of ['creative']) {
       const size = 30;
       for (let first = startDate; first <= endDate; first = shift(first, size)) {
         const last = [shift(first, size - 1), endDate].sort()[0];
@@ -138,9 +138,10 @@ try {
     return [table, db.prepare(`SELECT COUNT(*) AS rows, MIN(${field}) AS firstDate, MAX(${field}) AS lastDate FROM ${table}`).get()];
   }));
   const factCoverage = db.prepare('SELECT dataset, COUNT(DISTINCT period) AS days FROM pollo_da_fact_rows GROUP BY dataset').all();
-  if (!['pay_type', 'creative', 'renewal'].every((dataset) => factCoverage.some((row) => row.dataset === dataset && row.days >= 30))) {
+  if (!['pay_type', 'creative'].every((dataset) => factCoverage.some((row) => row.dataset === dataset && row.days >= 30))) {
     throw new Error(`基础数据不足30天：${JSON.stringify(factCoverage)}`);
   }
+  if(db.prepare("SELECT COUNT(DISTINCT period) n FROM pollo_da_renewal_cohort_daily WHERE platform_type='ALL' AND plan_tier='ALL' AND plan_cycle='ALL'").get().n<30) throw new Error('新续订数据不足30天');
   db.close();
   try { await copyFile(path.join(directory,'dashboard.sqlite'), path.join(directory,`dashboard-before-prepare-${Date.now()}.sqlite`)); } catch (error) { if (error.code !== 'ENOENT') throw error; }
   await rename(tempPath, path.join(directory, 'dashboard.sqlite'));

@@ -155,10 +155,10 @@ write(
 );
 write(
   'renewal',
-  `SELECT CAST(stat_date AS STRING) period,platform_type,plan_tier,plan_cycle,borderline_tag,
- SUM(expire_user_cnt) expire_user_cnt,SUM(renew_same_day_user_cnt) renew_user_cnt,SUM(renew_same_day_amount_usd) gmv_usd,COUNT(*) OVER() source_row_count
- FROM mc_prd.ads_pollo_renewal_cohort_dip WHERE ${range}
- GROUP BY stat_date,platform_type,plan_tier,plan_cycle,borderline_tag`,
+  `SELECT CAST(stat_date AS STRING) period,platform_type,plan_tier,plan_cycle,
+ expire_user_cnt,expire_amount_usd,renew_7d_auto_user_cnt renew_user_cnt,renew_7d_auto_amount_usd gmv_usd,COUNT(*) OVER() source_row_count
+ FROM mc_prd.ads_pollo_transaction_renewal_cohort_daily_dip WHERE ${range}
+ AND renew_stage='ALL' AND borderline_tag='ALL' AND plan_cycle='ALL'`,
 );
 write(
   'payment-attribution',

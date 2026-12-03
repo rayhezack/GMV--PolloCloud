@@ -2,16 +2,16 @@
   "schemaVersion": 1,
   "receiptId": "51ebcecd-e7a3-4f48-a3e8-0181e235bb39",
   "status": "current",
-  "command": "deliver",
+  "command": "update-source",
   "type": "architecture",
-  "input": "/Users/ray/.codex/visualizations/2026/11/09/01a1be99-070c-7c31-93d9-89c5b9e3702f/gmv-daily-rail/.archify/lineage-20261111/chain.json",
-  "output": "/Users/ray/.codex/visualizations/2026/11/09/01a1be99-070c-7c31-93d9-89c5b9e3702f/gmv-daily-rail/client/public/lineage/chain.html",
+  "input": "client/public/lineage/chain.spec.json",
+  "output": "client/public/lineage/chain.html",
   "specification": {
-    "sha256": "519b62c83b473b6cd2e986e68b2de959a353b0f1d0d05ca30e1e6ff6b0ca6593",
-    "bytes": 4633
+    "sha256": "7b7351f68834b6eb9f918e60f3a3c5536b0cc587a50a701bb4280da7cf04768a",
+    "bytes": 4651
   },
   "artifact": {
-    "sha256": "48199d62005ad4b5f372ddeba501606a3ea79b83c250d61396bd86e068550a79",
-    "bytes": 821769
+    "sha256": "04fd5f383d04acf396b29cedeaa54c8d62ed0700274898871e42056945f3c775",
+    "bytes": 821968
   }
 }

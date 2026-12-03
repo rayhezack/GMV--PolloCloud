@@ -5316,8 +5316,8 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         <text data-detail="fine" x="1040" y="192" class="t-backend" font-size="7" text-anchor="middle">Worker API</text>
         </g>
 
-        <g id="node-chain-1-0" data-node-id="chain-1-0" data-node-label="到期 cohort" tabindex="0" role="button" aria-label="聚焦到期 cohort，ads_pollo_renewal_cohort_dip, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="ads_pollo_renewal_cohort_dip" data-node-tag="MaxCompute" data-node-context="架构组件">
-          <title>到期 cohort · ads_pollo_renewal_cohort_dip · 架构组件 · MaxCompute</title>
+        <g id="node-chain-1-0" data-node-id="chain-1-0" data-node-label="到期 cohort" tabindex="0" role="button" aria-label="聚焦到期 cohort，ads_pollo_transaction_renewal_cohort_daily_dip, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="ads_pollo_transaction_renewal_cohort_daily_dip" data-node-tag="MaxCompute" data-node-context="架构组件">
+          <title>到期 cohort · ads_pollo_transaction_renewal_cohort_daily_dip · 架构组件 · MaxCompute</title>
           <rect x="40" y="400" width="320" height="170" rx="8" class="c-mask"/>
           <rect x="40" y="400" width="320" height="170" rx="8" class="c-database" data-animate="node" style="--step:2" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(46 406) scale(0.6875)">
@@ -5325,12 +5325,12 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="200" y="483" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">到期 cohort</text>
-        <text data-detail="context" x="200" y="499" class="t-muted" font-size="9" text-anchor="middle">ads_pollo_renewal_cohort_dip</text>
+        <text data-detail="context" x="200" y="499" class="t-muted" font-size="9" text-anchor="middle">ads_pollo_transaction_renewal_cohort_daily_dip</text>
         <text data-detail="fine" x="200" y="562" class="t-database" font-size="7" text-anchor="middle">MaxCompute</text>
         </g>
 
-        <g id="node-chain-1-1" data-node-id="chain-1-1" data-node-label="D1 · 分析事实" tabindex="0" role="button" aria-label="聚焦D1 · 分析事实，pollo_da_fact_rows · renewal, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="pollo_da_fact_rows · renewal" data-node-tag="同步校验后写入" data-node-context="架构组件">
-          <title>D1 · 分析事实 · pollo_da_fact_rows · renewal · 架构组件 · 同步校验后写入</title>
+        <g id="node-chain-1-1" data-node-id="chain-1-1" data-node-label="D1 · 分析事实" tabindex="0" role="button" aria-label="聚焦D1 · 分析事实，pollo_da_renewal_cohort_daily, 架构组件" aria-pressed="false" data-node-kind="database" data-node-sublabel="pollo_da_renewal_cohort_daily" data-node-tag="同步校验后写入" data-node-context="架构组件">
+          <title>D1 · 分析事实 · pollo_da_renewal_cohort_daily · 架构组件 · 同步校验后写入</title>
           <rect x="490" y="400" width="280" height="170" rx="8" class="c-mask"/>
           <rect x="490" y="400" width="280" height="170" rx="8" class="c-database" data-animate="node" style="--step:3" stroke-width="1.5"/>
           <g aria-hidden="true" data-semantic-sigil="database" class="semantic-sigil s-database" transform="translate(496 406) scale(0.6875)">
@@ -5338,7 +5338,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
             <path d="M3 4v8c0 1.1 2.2 2 5 2s5-.9 5-2V4M3 8c0 1.1 2.2 2 5 2s5-.9 5-2"/>
           </g>
           <text data-node-label="" data-detail-anchor="" x="630" y="483" class="t-primary" font-size="11" font-weight="600" text-anchor="middle">D1 · 分析事实</text>
-        <text data-detail="context" x="630" y="499" class="t-muted" font-size="9" text-anchor="middle">pollo_da_fact_rows · renewal</text>
+        <text data-detail="context" x="630" y="499" class="t-muted" font-size="9" text-anchor="middle">pollo_da_renewal_cohort_daily</text>
         <text data-detail="fine" x="630" y="562" class="t-database" font-size="7" text-anchor="middle">同步校验后写入</text>
         </g>
 
@@ -5592,7 +5592,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
         </div>
         <ul>
           <li>漏斗按用户日行为顺序归因；未串联支付不分摊给过程指标。</li>
-          <li>续订 cohort 按到期日归组；支付结果按支付日归组，两者不能直接相减。</li>
+          <li>续订 cohort 按到期日归组，金额/人数取7d自动扣费；ALL人数去重，套餐人数不可加。2026-05-26起覆盖，每日回刷40日；应续金额及两种金额续费率已入D1。支付结果按支付日。</li>
         </ul>
       </div>
     </div>

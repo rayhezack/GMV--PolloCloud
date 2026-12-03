@@ -51,7 +51,7 @@ Dashboard endpoints push platform and date filters into D1, merge identical in-f
 
 The one-time migration uses `db/0009_pollo_da_analytics.sql`, then imports the Base snapshot into `pollo_da_base_records`, daily facts into `pollo_da_fact_rows`, reports into `pollo_da_reports`, and product actions into `pollo_da_product_actions`. The existing D1 database is bound to the `pollo-ai` app; the `pollo_da_*` prefix is the logical Pollo DA database namespace. The dashboard's analytical facts are D1-only; Base is not an analytical fallback.
 
-The GMV cards and active-payment trend use canonical payment-result facts (`dataset='pay_type'`, with attribution modes kept separate). Funnel diagnostics use `pollo_da_chain_funnel` / `pollo_da_chain_breakdown`. Renewal process metrics still use the legacy `dataset='renewal'` facts because no replacement source exists; preserve those rows during any payment-result migration.
+The GMV cards and active-payment trend use canonical payment-result facts (`dataset='pay_type'`, with attribution modes kept separate). Funnel diagnostics use `pollo_da_chain_funnel` / `pollo_da_chain_breakdown`. Renewal process metrics use `pollo_da_renewal_cohort_daily` via `pollo_da_renewal_daily_read`: 7d automatic renewal amounts/users, source ALL rollups for distinct people. Preserve legacy renewal facts only for rollback. Coverage begins 2026-05-26; the 08:00 batch refreshes the latest 40 expiry dates. Both total and auto-only 7d amount renewal rates are stored; the UI does not add a new rate card.
 
 ### 2026-11-07 远程发布前数据检查
 
@@ -101,7 +101,7 @@ Set `VITE_DATA_MODE=demo` only for a local visual preview. Production uses the s
 | 每日数据批次 | 每天 **08:00**，`0 8 * * *` | `/api/cron/daily-data` 新建当天唯一批次，统计目标为昨日；成功后不会再新建同日批次 |
 | 批次续跑 | 每 5 分钟，`*/5 * * * *` | `/api/cron/reports` 只恢复已经启动、尚未完成的批次；不会在夜间启动新的数据同步 |
 | 产品动作 | 08:00 批次第一步 | 全量读取 Base 并发布校验后的 D1 快照；同日成功幂等跳过 |
-| 事实同步 | 产品动作之后，依次执行 | 付费类型、支付链路、到期续订、创作活跃；分阶段保存游标，按批次日期冻结昨日目标，单次有执行时间预算 |
+| 事实同步 | 产品动作之后，依次执行 | 付费类型、支付链路、创作活跃；续订在动作前按7日一组回刷近40个到期日；分阶段保存游标，按批次日期冻结昨日目标，单次有执行时间预算 |
 | 投放回收重算 | 同一批次、事实同步之后 | 广告独立取 T-2，按三天一组刷新最近 181 个投放日，覆盖迟到注册、支付及成本修正 |
 | 创作留存重算 | 同一批次、投放之后 | 昨日起近 4 天，以及昨日减 7/30 天的 cohort，更新 D3/D7/D30 成熟窗口 |
 | 日异动检测 / 诊断 | 数据批次完成且最后一次输入发布后至少 **5 分钟** | 下个五分钟回调执行；缓冲期间又有刷新则重新计时。无变更不重复付费生成；除周五统计日外，有异动生成大盘 + 对应异动端；周五由完整周诊断覆盖，不自动生成日报 |

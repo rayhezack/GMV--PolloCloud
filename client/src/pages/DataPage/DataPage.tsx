@@ -52,8 +52,8 @@ const CHAIN_METRIC_DEFINITIONS = [
 ] as const;
 
 const RENEWAL_METRIC_DEFINITIONS = [
-  { label: '续订率', formula: '续订用户数 / 到期用户数' },
-  { label: '续订客单价', formula: '续订金额 / 续订用户数' },
+  { label: '续订率', formula: '7d自动扣费续订用户数 / 到期用户数' },
+  { label: '续订客单价', formula: '7d自动扣费金额 / 7d自动扣费续订用户数' },
 ] as const;
 
 function GmvCoverageExplanation({
@@ -278,10 +278,9 @@ function GmvCoverageExplanation({
         <section id="method-renewal" className="dashboard-methodology-section">
           <h3>自动续订 GMV</h3>
           <p>
-            付费类型页按支付日期汇总付费类型表中当日实际发生的续费
-            GMV，回答“这一天收到了多少续费收入”。续订表和支付链路的自动续订归因以到期用户作为
-            cohort，回答“这批到期用户中有多少续费，以及带来了多少续费 GMV”。GMV 趋势页同样按支付日期汇总支付表中
-            description=cycle 的记录，因此按发生日统计的结果与按到期 cohort 统计的结果不会直接一致。
+            付费类型页和 GMV 趋势按支付日期统计实际自动续费收入。续订链路使用交易域续订 cohort 新表，按到期日归组，
+            续订金额和人数统一取 7d 自动扣费指标；整体人数取去重汇总，套餐人数不可直接累加。
+            新口径从 2026 年 5 月 26 日起有数据，更早日期未覆盖，不补零；最近日期随后续扣费滚动更新。
           </p>
           <p className="dashboard-methodology-formula">续订 GMV = 到期用户数 × 续订率 × 续订客单价</p>
           <dl className="dashboard-methodology-definitions">

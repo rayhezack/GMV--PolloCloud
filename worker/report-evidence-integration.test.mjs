@@ -1,3 +1,4 @@
+import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
@@ -32,6 +33,19 @@ test('actual Worker collector executes its SQL against SQLite and reads the publ
   }
   db.exec(`ALTER TABLE pollo_da_fact_rows ADD COLUMN product_type TEXT; ALTER TABLE pollo_da_fact_rows ADD COLUMN plan_tier TEXT; ALTER TABLE pollo_da_fact_rows ADD COLUMN plan_cycle TEXT; UPDATE pollo_da_fact_rows SET product_type='Pro' WHERE pay_category='AUTO_RENEWAL'; UPDATE pollo_da_fact_rows SET plan_tier='PRO',plan_cycle='MONTHLY' WHERE dataset='renewal';`);
   db.exec(`INSERT INTO pollo_da_fact_rows(period,week_start,platform,platform_type,dataset,dataset_kind,attribution_type,pay_category,pay_type,gmv_usd,product_type) SELECT period,week_start,platform,platform_type,dataset,dataset_kind,attribution_type,pay_category,pay_type,10,'Lite' FROM pollo_da_fact_rows WHERE pay_category='AUTO_RENEWAL'; INSERT INTO pollo_da_fact_rows(period,week_start,platform,platform_type,dataset,dataset_kind,expire_user_cnt,renew_user_cnt,renew_amount_usd,plan_tier,plan_cycle) SELECT period,week_start,platform,platform_type,dataset,dataset_kind,50,10,10,'LITE','MONTHLY' FROM pollo_da_fact_rows WHERE dataset='renewal';`);
+  db.exec(readFileSync('db/0032_renewal_cohort.sql','utf8'));
+  db.exec(`INSERT INTO pollo_da_renewal_cohort_daily
+    SELECT period,week_start,date(week_start,'+6 days'),platform_type,plan_tier,'ALL',
+      expire_user_cnt,expire_user_cnt,expire_user_cnt*10,
+      renew_user_cnt,renew_user_cnt,renew_amount_usd,renew_user_cnt,renew_user_cnt,renew_amount_usd,
+      renew_amount_usd/(expire_user_cnt*10),renew_amount_usd/(expire_user_cnt*10),renew_user_cnt/expire_user_cnt,
+      1,'fixture',1 FROM pollo_da_fact_rows WHERE dataset='renewal';
+    INSERT INTO pollo_da_renewal_cohort_daily
+    SELECT period,week_start,week_end,platform_type,'ALL','ALL',SUM(expire_sub_cnt),SUM(expire_user_cnt),SUM(expire_amount_usd),
+      SUM(renew_7d_sub_cnt),SUM(renew_7d_user_cnt),SUM(renew_7d_amount_usd),SUM(renew_7d_auto_sub_cnt),SUM(renew_7d_auto_user_cnt),SUM(renew_7d_auto_amount_usd),
+      SUM(renew_7d_amount_usd)/SUM(expire_amount_usd),SUM(renew_7d_auto_amount_usd)/SUM(expire_amount_usd),SUM(renew_7d_auto_user_cnt)*1.0/SUM(expire_user_cnt),
+      1,'fixture',1 FROM pollo_da_renewal_cohort_daily GROUP BY period,platform_type;
+    UPDATE pollo_da_fact_rows SET renew_amount_usd=999999 WHERE dataset='renewal';`);
   // This fixture already stores canonical per-platform rows; expose the same read interface as production.
   db.exec('CREATE VIEW pollo_da_fact_rows_read AS SELECT * FROM pollo_da_fact_rows');
   const sql=[];const calls=[];const originalFetch=globalThis.fetch;
@@ -63,7 +77,7 @@ test('actual Worker collector executes its SQL against SQLite and reads the publ
     assert.equal(context.evidence.revenue.renewalTypes.find(t=>t.key==='Lite').current,10);
     assert.equal(context.evidence.renewal.productTypes.length,2);
     const pro=context.evidence.renewal.productTypes.find(t=>t.key==='Pro');
-    assert.deepEqual(pro.sourceLabels,['PRO']);assert.deepEqual(pro.cycles,['MONTHLY']);
+    assert.deepEqual(pro.sourceLabels,['PRO']);assert.deepEqual(pro.cycles,['ALL']);
     assert.equal(pro.raw.current.expire,700);
     assert.equal(context.evidence.renewal.productTypes.find(t=>t.key==='Lite').raw.current.expire,350);
   }finally{globalThis.fetch=originalFetch;db.close();}

@@ -18,6 +18,10 @@ export function coverageQuery(
       conditions.push('LOWER(platform)=?');
       binds.push(platform);
     }
+  } else if (dataset === 'renewal') {
+    table='pollo_da_renewal_daily_read';
+    conditions.push('platform_type=?',"plan_tier='ALL'");
+    binds.push(deviceType ? deviceType.toUpperCase() : platform.toUpperCase());
   } else if (dataset === 'creation_chain') {
     table = 'pollo_da_creation_overall_daily';
     conditions.push(

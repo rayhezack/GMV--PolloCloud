@@ -72,7 +72,7 @@ export const DAILY_DATASETS = {
   },
   renewal: {
     label: '自动续订',
-    source: 'pollo_da_fact_rows_read / renewal',
+    source: 'pollo_da_renewal_daily_read / 7d auto',
     columns: [
       date,
       platform,

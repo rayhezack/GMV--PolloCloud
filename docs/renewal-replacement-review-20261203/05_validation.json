@@ -1,0 +1,266 @@
+{
+  "stat_date": "2026-11-30",
+  "read_date": "2026-12-03",
+  "comparison_policy": "direct comparison, no is_7d_closed filter per user",
+  "evidence": {
+    "01_new_cohort_20261130": {
+      "rows": 62,
+      "instanceId": "20261203080617289g086kg3u3",
+      "sha256": "014ba1f4cdbf936856d6176632ca120acddc20290fe3deacdb55e08c4da3118d",
+      "local_snapshot": "/Users/ray/Desktop/Codex Projects/Pollo Projects/产品开发/Pollo归因看板/GMV--PolloCloud/.local-data/renewal-validation-20261203/new-cohort.20261203080617289g086kg3u3.jsonl"
+    },
+    "02_old_cohort_20261130": {
+      "rows": 11,
+      "instanceId": "20261203080617289g086kg3u3",
+      "sha256": "8ef90a63306ec735dded584bb8d7fe7493e8eafb42f55e5bba601f4dfaf39d3b",
+      "local_snapshot": "/Users/ray/Desktop/Codex Projects/Pollo Projects/产品开发/Pollo归因看板/GMV--PolloCloud/.local-data/renewal-validation-20261203/old-cohort.20261203080617289g086kg3u3.jsonl"
+    },
+    "03_order_view_20261130": {
+      "rows": 10,
+      "instanceId": "20261203080617289g086kg3u3",
+      "sha256": "03807c62f543a7c96a5a010c0d2bdf304ec08398de6caa643850d23259d1b56e",
+      "local_snapshot": "/Users/ray/Desktop/Codex Projects/Pollo Projects/产品开发/Pollo归因看板/GMV--PolloCloud/.local-data/renewal-validation-20261203/order-view.20261203080617289g086kg3u3.jsonl"
+    },
+    "04_coverage": {
+      "rows": 11,
+      "instanceId": "20261203080617289g086kg3u3",
+      "sha256": "243c14e260f7e498184df4edc62a247a46daeb6536d457e1f4a177cf1e7ed0ab",
+      "local_snapshot": "/Users/ray/Desktop/Codex Projects/Pollo Projects/产品开发/Pollo归因看板/GMV--PolloCloud/.local-data/renewal-validation-20261203/coverage.20261203080617289g086kg3u3.jsonl"
+    }
+  },
+  "checks": {
+    "all_queries_complete": true,
+    "new_slice_unique": true,
+    "four_fields_non_null_non_negative": true,
+    "auto_users_lte_expire_users": true,
+    "order_view_no_duplicate_payment_ids": true,
+    "order_view_equals_order_fact": true,
+    "order_RENEW_equals_RENEWAL_AUTO_amount": true
+  },
+  "comparison": [
+    {
+      "scope": "ALL",
+      "order_amount_usd": "37780.045063321399943",
+      "old_amount_usd": "32386.145319",
+      "old_delta_usd": "-5393.899744321399943",
+      "old_delta_pct": "-14.27711305076775871444594328",
+      "new_7d_auto_amount_usd": "37032.9585",
+      "new_delta_usd": "-747.086563321399943",
+      "new_delta_pct": "-1.977463399181346754028315300",
+      "absolute_gap_reduction_pct": "86.14941695740787248499624252",
+      "old_detail_sum_expire_users": 2314,
+      "old_detail_sum_renew_users": 993,
+      "new_expire_users": 2480,
+      "new_expire_amount_usd": "84750.9596",
+      "new_7d_auto_users": 1141,
+      "new_user_renewal_rate_pct": "46.00806451612903225806451613",
+      "new_amount_renewal_rate_pct": "43.69621143499123283083156972"
+    },
+    {
+      "scope": "WEB",
+      "order_amount_usd": "30416.28167077319998",
+      "old_amount_usd": "27065.392505",
+      "old_delta_usd": "-3350.88916577319998",
+      "old_delta_pct": "-11.01676135841760957554963132",
+      "new_7d_auto_amount_usd": "30637.0203",
+      "new_delta_usd": "220.73862922680002",
+      "new_delta_pct": "0.725725227087524905503363300",
+      "absolute_gap_reduction_pct": "93.41253564929934807444234195",
+      "old_detail_sum_expire_users": 1260,
+      "old_detail_sum_renew_users": 614,
+      "new_expire_users": 1357,
+      "new_expire_amount_usd": "65234.8289",
+      "new_7d_auto_users": 671,
+      "new_user_renewal_rate_pct": "49.44731024318349299926308032",
+      "new_amount_renewal_rate_pct": "46.96420733618265073735787786"
+    },
+    {
+      "scope": "APP",
+      "order_amount_usd": "7363.763392548199963",
+      "old_amount_usd": "5320.752814",
+      "old_delta_usd": "-2043.010578548199963",
+      "old_delta_pct": "-27.74410949455051101424898433",
+      "new_7d_auto_amount_usd": "6395.9383",
+      "new_delta_usd": "-967.825092548199963",
+      "new_delta_pct": "-13.14307699684641931208626235",
+      "absolute_gap_reduction_pct": "52.62750459001764597372045340",
+      "old_detail_sum_expire_users": 1054,
+      "old_detail_sum_renew_users": 379,
+      "new_expire_users": 1123,
+      "new_expire_amount_usd": "19516.1307",
+      "new_7d_auto_users": 470,
+      "new_user_renewal_rate_pct": "41.85218165627782724844167409",
+      "new_amount_renewal_rate_pct": "32.77257361265775905056835882"
+    }
+  ],
+  "additivity": [
+    {
+      "scope": "ALL",
+      "rollup": {
+        "expire_user_cnt": 2480,
+        "expire_amount_usd": "84750.9596",
+        "renew_7d_auto_user_cnt": 1141,
+        "renew_7d_auto_amount_usd": "37032.9585"
+      },
+      "detail_sum": {
+        "expire_user_cnt": "2486",
+        "expire_amount_usd": "84750.9596",
+        "renew_7d_auto_user_cnt": "1143",
+        "renew_7d_auto_amount_usd": "37032.9585"
+      }
+    },
+    {
+      "scope": "WEB",
+      "rollup": {
+        "expire_user_cnt": 1357,
+        "expire_amount_usd": "65234.8289",
+        "renew_7d_auto_user_cnt": 671,
+        "renew_7d_auto_amount_usd": "30637.0203"
+      },
+      "detail_sum": {
+        "expire_user_cnt": "1359",
+        "expire_amount_usd": "65234.8289",
+        "renew_7d_auto_user_cnt": "672",
+        "renew_7d_auto_amount_usd": "30637.0203"
+      }
+    },
+    {
+      "scope": "APP",
+      "rollup": {
+        "expire_user_cnt": 1123,
+        "expire_amount_usd": "19516.1307",
+        "renew_7d_auto_user_cnt": 470,
+        "renew_7d_auto_amount_usd": "6395.9383"
+      },
+      "detail_sum": {
+        "expire_user_cnt": "1127",
+        "expire_amount_usd": "19516.1307",
+        "renew_7d_auto_user_cnt": "471",
+        "renew_7d_auto_amount_usd": "6395.9384"
+      }
+    }
+  ],
+  "coverage": [
+    {
+      "source": "new",
+      "platform_type": "ANDROID",
+      "min_p_date": "20260526",
+      "max_p_date": "20261202",
+      "days": 191,
+      "rows": 191,
+      "latest_etl_time": "2026-12-03 03:36:58.836",
+      "calendarDays": 191,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "new",
+      "platform_type": "APP",
+      "min_p_date": "20260526",
+      "max_p_date": "20261202",
+      "days": 191,
+      "rows": 191,
+      "latest_etl_time": "2026-12-03 03:36:58.836",
+      "calendarDays": 191,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "new",
+      "platform_type": "WEB",
+      "min_p_date": "20260526",
+      "max_p_date": "20261202",
+      "days": 191,
+      "rows": 191,
+      "latest_etl_time": "2026-12-03 03:36:58.836",
+      "calendarDays": 191,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "old",
+      "platform_type": "APP",
+      "min_p_date": "20260425",
+      "max_p_date": "20261202",
+      "days": 222,
+      "rows": 222,
+      "latest_etl_time": "2026-12-03 14:32:37.215",
+      "calendarDays": 222,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "old",
+      "platform_type": "IOS",
+      "min_p_date": "20260425",
+      "max_p_date": "20261202",
+      "days": 222,
+      "rows": 222,
+      "latest_etl_time": "2026-12-03 14:32:37.215",
+      "calendarDays": 222,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "old",
+      "platform_type": "WEB",
+      "min_p_date": "20260425",
+      "max_p_date": "20261202",
+      "days": 222,
+      "rows": 222,
+      "latest_etl_time": "2026-12-03 14:32:37.215",
+      "calendarDays": 222,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "new",
+      "platform_type": "IOS",
+      "min_p_date": "20260526",
+      "max_p_date": "20261202",
+      "days": 191,
+      "rows": 191,
+      "latest_etl_time": "2026-12-03 03:36:58.836",
+      "calendarDays": 191,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "new",
+      "platform_type": "ALL",
+      "min_p_date": "20260526",
+      "max_p_date": "20261202",
+      "days": 191,
+      "rows": 191,
+      "latest_etl_time": "2026-12-03 03:36:58.836",
+      "calendarDays": 191,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "old",
+      "platform_type": "ANDROID",
+      "min_p_date": "20260505",
+      "max_p_date": "20261202",
+      "days": 211,
+      "rows": 211,
+      "latest_etl_time": "2026-12-03 14:32:37.215",
+      "calendarDays": 212,
+      "missingCalendarDays": 1
+    },
+    {
+      "source": "old",
+      "platform_type": "未知",
+      "min_p_date": "20260425",
+      "max_p_date": "20261202",
+      "days": 222,
+      "rows": 222,
+      "latest_etl_time": "2026-12-03 14:32:37.215",
+      "calendarDays": 222,
+      "missingCalendarDays": 0
+    },
+    {
+      "source": "old",
+      "platform_type": "汇总",
+      "min_p_date": "20260425",
+      "max_p_date": "20261202",
+      "days": 222,
+      "rows": 222,
+      "latest_etl_time": "2026-12-03 14:32:37.215",
+      "calendarDays": 222,
+      "missingCalendarDays": 0
+    }
+  ]
+}

@@ -63,6 +63,7 @@ for (const [table, rows] of Object.entries(tables)) {
     check('source_date_coverage', `${table}/${day}`, Number(rows.some((r) => r.period === day)), 1, 0);
 }
 const facts = tables.pollo_da_fact_rows_read;
+const renewal = tables.pollo_da_renewal_daily_read;
 const payments = facts.filter((r) => r.dataset === 'pay_type' && r.pay_type !== '汇总');
 for (const r of payments)
   check(
@@ -409,14 +410,7 @@ for (const scope of scopes)
                 (scope.platform === 'all' || r.platform === scope.platform) &&
                 (!scope.deviceType || r.device_type === scope.deviceType),
             )
-          : facts.filter(
-              (r) =>
-                r.dataset === 'renewal' &&
-                (scope.platform === 'all' ? ['web', 'app'].includes(r.platform) : r.platform === scope.platform) &&
-                (scope.deviceType
-                  ? r.platform_type === scope.deviceType.toUpperCase()
-                  : r.platform_type === (r.platform === 'web' ? 'WEB' : 'APP')),
-            );
+          : renewal.filter(r => r.plan_tier==='ALL' && r.platform_type === (scope.deviceType ? scope.deviceType.toUpperCase() : scope.platform.toUpperCase()));
       const amount = (side) =>
         sum(
           rows.filter((r) => data.dates[side].includes(r.period)),

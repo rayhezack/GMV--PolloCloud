@@ -10,7 +10,7 @@
 | GMV 趋势漏斗指标、支付链路趋势和驱动 | `ads_pollo_transaction_paywall_user_daily_dip` | `pollo_da_chain_funnel`、`pollo_da_chain_breakdown` → `/api/dashboard/overview`、`/api/dashboard/attributions?dimension=chain`、`/api/dashboard/chain-funnel` | 用户-日链路归因；未串联支付不被分配到过程指标。 |
 | 付费类型贡献、套餐与功能/模型下钻 | `ads_pollo_transaction_gmv_attribution_daily_dip` | `pollo_da_fact_rows`（`pay_type`）→ `/api/dashboard/attributions?dimension=pay_type`、`/api/dashboard/payment-trend` | 结果为 `NONE`；下钻仅取所选的 `CREATION_MODE`、`MODEL` 或 `ACTUAL_MODEL`。不同归因模式不能相加；成本汇总行不计入 GMV。 |
 | 付费下钻国家层级 / 注册新老 / 注册端 | `dwd_pollo_transaction_order_dip` 联合 `dim_pollo_user_account_dfp` 最新快照 | `pollo_da_payment_registration` → 付费下钻读取及核对 | 国家层级按订单 `reg_country` 关联 `dim_pollo_common_country_tier_nfn` 的 `country_tier`（T1/T2/T3，清单外及未知归 T2），在入库前聚合且不存储国家明细；注册端取订单 `reg_platform`，页面端筛选仍取 `pay_platform`；新老按注册日期和当前业务周判定，无法匹配为“未知”。独立订单口径需与结果总额对账，失败时不展示拆分。归因 SQL 本身没有这些字段。 |
-| 自动续订到期 cohort 及驱动 | `ads_pollo_renewal_cohort_dip` | `pollo_da_fact_rows`（`renewal`）→ `/api/dashboard/attributions?dimension=chain&chainType=renewal` | 到期日期归组；plan_tier为到期时的原订阅档位（用户2026-11-09确认），Ultra/Pro/Lite可与支付结果同名类型对应分析。两来源金额、因子贡献分别计算，不换算影响；其他类型未确认时不自行映射。 |
+| 自动续订到期 cohort 及驱动 | `ads_pollo_transaction_renewal_cohort_daily_dip` | `pollo_da_renewal_cohort_daily` → `pollo_da_renewal_daily_read` → 链路、趋势、概览及报告取证 | 到期日归组；金额/人数统一取 `renew_7d_auto_amount_usd` / `renew_7d_auto_user_cnt`。整体和端人数取对应 ALL 去重汇总，套餐拆解取档位×周期 ALL；人数不可跨套餐相加。保存应续金额、7d总续费金额与金额续费率（总续费、自动扣费分别保存，零分母为NULL）。2026-05-26 起有数据，更早未覆盖；08:00 启动后回刷近40个到期日。 |
 | 创作指标卡、创作趋势、功能表现（日 / 周） | `ads_pollo_creation_function_chain_daily_dip` | `pollo_da_creation_overall_daily`、`pollo_da_creation_function_daily` → `/api/dashboard/creative-overview` | 源表 `creation_mode=user_type=pay_gmv_usd_30d='汇总'` 为整体，非汇总为功能明细；功能用户跨功能不可简单求和。此 Tab 不展示源表 `gmv_usd`。 |
 | 创作分层、创作渗透率与人均创作任务 | `ods_pollo_log_event_dip`、`dwd_video_pollo_video_generate_record_dfp` | `pollo_da_fact_rows`（`creative`）→ `/api/dashboard/attributions?dimension=creative`；整体活跃 UV 也接入 `creative-overview` | 活跃人群与近 30 日创作次数分层；渗透率的分子、分母必须同一活跃人群。 |
 | 投放指标卡、国家周对比、渠道分析 | `ads_pollo_ad_attribution_delivery_daily_hip` | `pollo_da_ads_delivery_daily` → `/api/dashboard/ads-overview` | 展示点击、成本、展示、注册与回收；国家表按所选指标分析周的绝对日均值降序，不按变化量排序。 |
@@ -32,3 +32,5 @@
 升级/重置前值通过 `dwd_pollo_transaction_order_snapshot_dip` 的付款记录—订阅关联，按同用户、同订阅、同支付端内的支付时间找上一笔有效实付订阅单。订阅映射包含上游 TXN / CUSTOMER / USER 匹配；聚合映射确保每笔订单只保留唯一订阅。读取 2024-10-14（订单最早分区）至窗口结束日的历史后再截取支付窗口，避免窗口首日丢失前值。订阅不唯一、无更早付款、同时间无法确定前后、SKU 缺失均保留未知，不用跨订阅或跨端订单补值。
 
 自动续订默认按 SKU、套餐升级按前后 SKU 组合、积分包按积分额度、重置订阅周期按前后周期组合；通用注册维度继续可选。筛选只改变表格；点击分层后按同一标签口径读取近一个月趋势，复用原日趋势组件。未知分组参与金额守恒，未通过按日付费类型核对的数据不展示。
+
+续订源于 2026-12-03 切换：旧 `pollo_da_fact_rows/renewal` 保留回滚，不参与新口径查询。支付结果自动续订收入仍按支付日读取订单归因 ADS，不能用 cohort 收入覆盖。比率跨日期/端聚合时必须重新用金额分子之和除以应续金额之和，不能平均日率或把 ALL 与子切片一起求和。

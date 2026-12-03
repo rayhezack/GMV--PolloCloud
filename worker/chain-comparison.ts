@@ -1,3 +1,4 @@
+import { renewalTotalsRows } from '../shared/renewal-source.ts';
 import { chainDriverEffects, lmdiDriverEffects, type ChainFactors } from './chain-attribution.ts';
 import { compareChainGroupKeys, LIFECYCLE_ORDER } from '../shared/chain-comparison.ts';
 import type { ChainComparisonParams, ChainComparison, ChainFactor, ChainGroup } from '../shared/chain-comparison.ts';
@@ -34,6 +35,7 @@ const lifecycleOf = (row: Row) =>
   ['NEW', 'OLD'].includes(String(row.user_lifecycle)) ? String(row.user_lifecycle) : 'UNKNOWN';
 function factorValues(rows: Row[], days: number, type: 'active' | 'renewal'): Record<string, number | null> {
   if (type === 'renewal') {
+    rows = renewalTotalsRows(rows);
     const expire = sum(rows, 'expire_user_cnt'),
       renew = sum(rows, 'renew_user_cnt'),
       gmv = sum(rows, 'renew_amount_usd');
@@ -184,8 +186,8 @@ export function buildChainComparison(
       residual: null,
     };
   }
-  const platforms = params.platform === 'all' ? ['web', 'app'] : [params.platform];
-  const sourceName = params.chainType === 'active' ? 'pollo_da_chain_funnel' : 'pollo_da_fact_rows_read/renewal';
+  const platforms = params.platform === 'all' && params.chainType === 'active' ? ['web', 'app'] : [params.platform];
+  const sourceName = params.chainType === 'active' ? 'pollo_da_chain_funnel' : 'pollo_da_renewal_cohort_daily/7d-auto';
   const empty: ChainComparison = {
     ready: false,
     source: sourceName,
@@ -228,8 +230,8 @@ export function buildChainComparison(
   if (factors.some((factor) => factor.effect == null))
     return { ...empty, dates, total, factors, reason: '链路分母为零或原子数据无效，无法定义 LMDI 因子；未用零值替代' };
   const gmvField = params.chainType === 'active' ? 'gmv_usd' : 'renew_amount_usd';
-  const chainBefore = sum(previous, gmvField),
-    chainAfter = sum(current, gmvField);
+  const chainBefore = sum(params.chainType==='renewal' ? renewalTotalsRows(previous) : previous, gmvField),
+    chainAfter = sum(params.chainType==='renewal' ? renewalTotalsRows(current) : current, gmvField);
   if (chainBefore == null || chainAfter == null) return { ...empty, dates, total, reason: '链路金额不可用' };
   const effectSum = factors.reduce((n, factor) => n + factor.effect!, 0);
   const chainDelta = (chainAfter - chainBefore) / days;
@@ -254,7 +256,7 @@ export function buildChainComparison(
     'create_cnt_30d_[101,+inf)': '近30日 101+ 次',
   };
   const makeGroups = (groupKey: (row: Row) => string, labelPart: (part: string) => string) =>
-    [...new Set([...previous, ...current].map(groupKey))]
+    [...new Set([...previous, ...current].filter(row=>params.chainType!=='renewal'||row.plan_tier!=='ALL').map(groupKey))]
     .sort((a, b) => compareChainGroupKeys(a, b, params.chainType))
     .map((key) => {
       const p = previous.filter((row) => groupKey(row) === key),
@@ -338,9 +340,7 @@ export async function readChainComparison(params: ChainComparisonParams, query: 
   const slots = scopes.map(() => '?').join(',');
   const deviceClause = params.deviceType ? ' AND device_type = ?' : '';
   const deviceBinds = params.deviceType ? [params.deviceType] : [];
-  const renewalPlatform = params.deviceType
-    ? ' AND platform_type = ?'
-    : " AND ((platform='web' AND platform_type='WEB') OR (platform='app' AND platform_type='APP'))";
+  const renewalScope=params.deviceType ? params.deviceType.toUpperCase() : params.platform.toUpperCase();
   const source =
     params.chainType === 'active'
       ? await query(
@@ -351,11 +351,10 @@ export async function readChainComparison(params: ChainComparisonParams, query: 
           ...deviceBinds,
         )
       : await query(
-          `SELECT period,platform,plan_tier,expire_user_cnt,renew_user_cnt,renew_amount_usd FROM pollo_da_fact_rows_read WHERE dataset='renewal' AND dataset_kind='daily' AND period BETWEEN ? AND ? AND platform IN (${slots})${renewalPlatform}`,
+          `SELECT period,platform,plan_tier,expire_user_cnt,renew_user_cnt,renew_amount_usd FROM pollo_da_renewal_daily_read WHERE period BETWEEN ? AND ? AND platform_type = ?`,
           start,
           end,
-          ...scopes,
-          ...(params.deviceType ? [params.deviceType.toUpperCase()] : []),
+          renewalScope,
         );
   const pay = await query(
     `SELECT period,CASE WHEN COUNT(gmv_usd)=COUNT(*) THEN SUM(gmv_usd) ELSE NULL END AS gmv_usd FROM pollo_da_fact_rows_read WHERE dataset='pay_type' AND dataset_kind='daily' AND attribution_type='NONE' AND pay_type<>'汇总' AND pay_category=? AND platform=? AND period BETWEEN ? AND ?${deviceClause} GROUP BY period`,

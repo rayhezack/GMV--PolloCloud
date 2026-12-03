@@ -72,12 +72,11 @@ def main():
     # reconciliation. UV is deliberately excluded: it is not additive here.
     dims = 'period,week_start,week_end,platform,device_type,pay_category,pay_type,attribution_type,product_type,product_type_lv2'
     tables = ['pollo_da_chain_funnel', 'pollo_da_chain_breakdown', 'pollo_da_payment_registration',
-              'pollo_da_ads_delivery_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily']
+              'pollo_da_renewal_cohort_daily','pollo_da_renewal_daily_read','pollo_da_ads_delivery_daily', 'pollo_da_creation_overall_daily', 'pollo_da_creation_function_daily']
     tasks = []
     for offset in range((end-start).days+1):
         day = (start+timedelta(days=offset)).isoformat()
         tasks.append(('pollo_da_fact_rows_read', f"SELECT 'pay_type' dataset,'daily' dataset_kind,{dims},CASE WHEN COUNT(gmv_usd)=COUNT(*) THEN SUM(gmv_usd) END gmv_usd,SUM(order_equivalent) order_equivalent FROM pollo_da_fact_rows_read WHERE dataset='pay_type' AND dataset_kind='daily' AND period='{day}' GROUP BY {dims}"))
-    tasks.append(('pollo_da_fact_rows_read', f"SELECT * FROM pollo_da_fact_rows_read WHERE dataset='renewal' AND dataset_kind='daily' AND period BETWEEN '{start}' AND '{end}'"))
     for table in tables:
         for offset in range(0, (end-start).days+1, 7):
             left = start+timedelta(days=offset)

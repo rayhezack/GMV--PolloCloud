@@ -1,3 +1,4 @@
+import { buildRenewalSql } from './renewal-sql';
 import { buildChainFunnelSql } from './chain-funnel-sql';
 import { buildMiddleTableSql } from './middle-table-sql';
 
@@ -28,14 +29,6 @@ function buildCreationPlatformCondition(platform: string): string {
   return "UPPER(COALESCE(task_platform_group, '')) = 'APP'";
 }
 
-function buildRenewalPlatformCondition(platform: string): string {
-  if (platform === 'web') return "UPPER(platform_type) = 'WEB'";
-  if (platform === 'all') {
-    return "UPPER(platform_type) IN ('WEB', 'APP')";
-  }
-  return "UPPER(platform_type) = 'APP'";
-}
-
 export function buildDatasetSql(
   dataset: DatasetKind,
   params: SqlParams,
@@ -45,7 +38,6 @@ export function buildDatasetSql(
   const endKey = safe(params.end.replace(/-/gu, ''));
   const eventPlatformCondition = buildEventPlatformCondition(platform);
   const creationPlatformCondition = buildCreationPlatformCondition(platform);
-  const renewalPlatformCondition = buildRenewalPlatformCondition(platform);
   const creativeMetricPeriod =
     params.granularity === 'weekly'
       ? 'a.week_start AS stat_date'
@@ -57,53 +49,7 @@ export function buildDatasetSql(
 
   switch (dataset) {
     case 'renewal':
-      return `
-SET odps.sql.type.system.odps2=true;
-
-SELECT
-    stat_date AS period,
-    CAST(
-        DATEADD(
-            CAST(stat_date AS DATETIME),
-            -CAST(PMOD(WEEKDAY(CAST(stat_date AS DATETIME)) + 2, 7) AS BIGINT),
-            'dd'
-        ) AS DATE
-    ) AS week_start,
-    DATE_ADD(
-        CAST(
-            DATEADD(
-                CAST(stat_date AS DATETIME),
-                -CAST(PMOD(WEEKDAY(CAST(stat_date AS DATETIME)) + 2, 7) AS BIGINT),
-                'dd'
-            ) AS DATE
-        ),
-        6
-    ) AS week_end,
-    platform_type,
-    plan_tier,
-    plan_cycle,
-    SUM(expire_user_cnt) AS expire_user_cnt,
-    SUM(renew_same_day_user_cnt) AS renew_user_cnt,
-    SUM(renew_same_day_amount_usd) AS renew_amount_usd,
-    COUNT(*) OVER() AS source_row_count
-FROM mc_prd.ads_pollo_renewal_cohort_dip
-WHERE p_date BETWEEN '${startKey}' AND '${endKey}'
-  AND platform_type <> '汇总'
-  AND plan_cycle <> '汇总'
-  AND plan_tier <> '汇总'
-  AND borderline_tag = '汇总'
-  AND ${renewalPlatformCondition}
-GROUP BY
-    stat_date,
-    platform_type,
-    plan_tier,
-    plan_cycle
-ORDER BY
-    period,
-    platform_type,
-    plan_tier,
-    plan_cycle
-`.trim();
+      return buildRenewalSql(params.start, params.end, params.platform);
     case 'chain':
       if (params.granularity === 'weekly') throw new Error('链路只同步日表，周指标由日表聚合');
       return buildChainFunnelSql(platform, params.start, params.end);
