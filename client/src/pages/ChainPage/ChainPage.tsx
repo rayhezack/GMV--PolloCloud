@@ -1,3 +1,4 @@
+import { chainAccounting } from '@shared/chain-accounting';
 import { RefreshButton } from '@/components/system/RefreshButton';
 import ChainDiagnostics from '@/components/v62/ChainDiagnostics';
 import { PageHeader, PanelState } from '@/components/system';
@@ -107,12 +108,25 @@ export default function ChainPage() {
     return () => {
       live = false;
     };
-  }, [platform, deviceType, mode, chainType, analysis, baseline, revision, lifecycle, creationTier, countryTier, planTier]);
+  }, [
+    platform,
+    deviceType,
+    mode,
+    chainType,
+    analysis,
+    baseline,
+    revision,
+    lifecycle,
+    creationTier,
+    countryTier,
+    planTier,
+  ]);
   const factor = data ? preferredFactor(data.factors, params.get('factor')) : undefined;
   const location = useLocation();
   const locatedRequest = useRef('');
   useEffect(() => {
-    if (loading || !data?.ready || location.hash !== '#chain-factors' || locatedRequest.current === location.key) return;
+    if (loading || !data?.ready || location.hash !== '#chain-factors' || locatedRequest.current === location.key)
+      return;
     const panel = document.getElementById('chain-factors');
     if (!panel) return;
     locatedRequest.current = location.key;
@@ -150,14 +164,42 @@ export default function ChainPage() {
       ? (lifecycle === 'NEW' ? '新用户' : lifecycle === 'OLD' ? '老用户' : '注册未记录') +
         (creationTier ? ` / ${creationTier}` : '')
       : planTier || '全部';
+    const accounting = chainAccounting(data);
     exportCsv(`Pollo-chain-${analysis}.csv`, [
-      ['分析对象', '指标', '基准', '分析', 'GMV 贡献', '贡献度'],
-      ...data.factors.map((item) => [scope, item.label, item.baseline, item.current, item.effect, item.contribution]),
+      ['分析对象', '层级', '指标', '基准', '分析', 'GMV 贡献', '贡献度'],
+      [
+        scope,
+        '总计',
+        '支付结果 GMV',
+        data.total?.baseline,
+        data.total?.current,
+        data.total?.delta,
+        data.total?.delta ? 1 : null,
+      ],
+      [
+        scope,
+        '因子小计，不重复相加',
+        '链路 GMV',
+        accounting.baseline,
+        accounting.current,
+        accounting.delta,
+        accounting.contribution,
+      ],
+      ...data.factors.map((item) => [
+        scope,
+        '因子',
+        item.label,
+        item.baseline,
+        item.current,
+        item.effect,
+        item.contribution,
+      ]),
       ...(data.residual
         ? [
             [
               scope,
-              '未归因差额',
+              '来源差额',
+              '来源差额',
               data.residual.baseline,
               data.residual.current,
               data.residual.effect,
@@ -202,7 +244,14 @@ export default function ChainPage() {
               )}
             </div>
             <PlatformSelect value={platform} onChange={(value) => update({ platform: value })} />
-            <RefreshButton loading={loading || coverageLoading} onRefresh={() => { setLoading(true); setRevision(n => n + 1); }} label="刷新链路" />
+            <RefreshButton
+              loading={loading || coverageLoading}
+              onRefresh={() => {
+                setLoading(true);
+                setRevision((n) => n + 1);
+              }}
+              label="刷新链路"
+            />
             <Link className="v62-button" to="/report">
               <WorkbenchIcon name="文件夹" />
               诊断报告
@@ -231,8 +280,16 @@ export default function ChainPage() {
         </>
       ) : (
         <>
-          {loading && <div className="chain-refresh-status" role="status">正在更新链路分析…</div>}
-          {error && <div className="chain-refresh-status is-error" role="alert">更新失败，仍显示上次结果：{error}</div>}
+          {loading && (
+            <div className="chain-refresh-status" role="status">
+              正在更新链路分析…
+            </div>
+          )}
+          {error && (
+            <div className="chain-refresh-status is-error" role="alert">
+              更新失败，仍显示上次结果：{error}
+            </div>
+          )}
           <div className="chain-scope-toolbar">
             <Segment
               label="链路类型"

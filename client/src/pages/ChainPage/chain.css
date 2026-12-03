@@ -572,3 +572,14 @@
 .rate-analysis-table th { white-space: normal; }
 
 .rate-analysis-table .astryx-table-scroll-wrapper { width: 100%; }
+
+.chain-accounting {
+  padding-bottom: var(--space-16);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+}
+.chain-accounting strong { color: var(--text-1); }
+.chain-accounting-formula {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
