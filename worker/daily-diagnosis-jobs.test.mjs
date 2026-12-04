@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import { DatabaseSync } from 'node:sqlite';
 import { readFile } from 'node:fs/promises';
 import { build } from 'esbuild';
+import { detectGmvAnomalies } from './anomaly-detector.ts';
 import { REPORT_SKILL_SHA256 } from './report-skill.generated.ts';
 const bundle=await build({entryPoints:['worker/daily-diagnosis-jobs.ts'],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
 const {tickDailyDiagnoses,getDailyDiagnosis,regenerateDailyDiagnosis,markDailyDiagnosisDirty,dailyInputHash}=await import(`data:text/javascript;base64,${Buffer.from(bundle.outputFiles[0].text).toString('base64')}`);
@@ -13,6 +14,27 @@ function setup(){
  const db=new DatabaseSync(':memory:');db.exec(sql);db.exec('CREATE TABLE sync_jobs(run_id TEXT,status TEXT)');
  const prepare=sql=>{const statement=db.prepare(sql);const bound=(values=[])=>({bind:(...v)=>bound(v),all:async()=>({results:statement.all(...values)}),first:async()=>statement.get(...values)||null,run:async()=>statement.run(...values)});return bound();};
  return {db,env:{DB:{prepare}}};
+}
+function installMonitorFixture(db) {
+ db.exec(`CREATE TABLE pollo_da_fact_rows(dataset,period,week_start,platform,gmv_usd,dataset_kind,attribution_type,pay_category,pay_type);
+ CREATE VIEW pollo_da_fact_rows_read AS SELECT * FROM pollo_da_fact_rows;
+ CREATE TABLE pollo_da_chain_funnel(period);
+ CREATE TABLE pollo_da_renewal_daily_read(period,platform_type,plan_tier);`);
+ const rows=[];
+ const insert=db.prepare("INSERT INTO pollo_da_fact_rows VALUES('pay_type',?,?,?,?,'daily','NONE','ACTIVE_PAYMENT','首订')");
+ for(let i=150;i>=0;i--){
+  const period=new Date(Date.parse(day)-i*86400000).toISOString().slice(0,10);
+  const week_start=new Date(Date.parse(period)-((new Date(period).getUTCDay()+1)%7)*86400000).toISOString().slice(0,10);
+  for(const platform of ['all','web','app']){
+   const gmv_usd=i===0&&platform==='web'?80:100;
+   insert.run(period,week_start,platform,gmv_usd);rows.push({period,platform,gmv_usd});
+  }
+ }
+ db.prepare('INSERT INTO pollo_da_chain_funnel VALUES(?)').run(day);
+ db.prepare("INSERT INTO pollo_da_renewal_daily_read VALUES(?,'ALL','ALL')").run(day);
+ const fresh=detectGmvAnomalies(rows,day,'web').alerts.filter(s=>s.platform==='web');
+ db.prepare("UPDATE daily_diagnosis_state SET signals=? WHERE platform='web'").run(JSON.stringify(fresh));
+ return fresh;
 }
 function signal(platform='web',window='day'){return {platform,period:day,metric:'totalGmv',window,baselinePeriod:window==='day'?'2026-11-07':'2026-11-01',direction:'down',change:-.2,threshold:-.1,currentDailyAvg:80,previousDailyAvg:100,historyCount:84,baselineWindow:'12_complete_weeks'};}
 // The default fixture has only Web evidence; overall context must wait for App.
@@ -94,9 +116,10 @@ test('actual cron HTTP route invokes the model without a dashboard visit; GET re
  const stamp=new Date().toISOString(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10),input=JSON.stringify(evidence());
  db.exec('CREATE TABLE daily_refresh_batches(day TEXT PRIMARY KEY,payload TEXT NOT NULL,updated_at INTEGER NOT NULL,lease_until INTEGER NOT NULL DEFAULT 0)');
  db.prepare('INSERT INTO daily_refresh_batches(day,payload,updated_at) VALUES(?,?,?)').run(today,JSON.stringify({day:today,tasks:['actions','facts:pay_type','facts:chain','facts:renewal','facts:creative'],cursor:4,status:'failed',error:'creative timeout'}),Date.now());
- db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1`);
+ db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1:confirmed-anomaly-v2`);
  db.prepare("INSERT INTO daily_diagnosis_jobs(run_id,platform,period,baseline,input_hash,evidence,status,requested_by,created_at) VALUES('http','web',?,'2026-11-01','hash',?,'queued','automatic',?)").run(day,input,stamp);
  db.prepare("INSERT INTO daily_diagnosis_state(platform,period,baseline,active,status,input_hash,updated_at) VALUES('web',?,'2026-11-01',1,'queued','hash',?)").run(day,stamp);
+ installMonitorFixture(db);
  const original=globalThis.fetch;let calls=0;globalThis.fetch=async()=>{calls++;return new Response(`data: ${JSON.stringify({choices:[{delta:{content:'**HTTP模型原文**'},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`);};
  const tasks=[],context={waitUntil:p=>tasks.push(p)};
  try{
@@ -122,8 +145,9 @@ test('data returning to a previously diagnosed input reuses that historical vers
  assert.equal(calls,1);assert.equal((await getDailyDiagnosis(env,'web')).report.markdown,'version 80');assert.equal(db.prepare('SELECT count(*) n FROM daily_diagnosis_jobs').get().n,1);
 });
 test('actual manual HTTP mutation checks identity and only queues; it never invokes the model',async()=>{
- const {env}=setup();await tickDailyDiagnoses(env,deps());
+ const {env,db}=setup();await tickDailyDiagnoses(env,deps());
  const b=await build({entryPoints:['worker/index.ts'],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});const {default:worker}=await import(`data:text/javascript;base64,${Buffer.from(b.outputFiles[0].text).toString('base64')}`);
+ installMonitorFixture(db);
  const original=globalThis.fetch;let authCalls=0;globalThis.fetch=async url=>{authCalls++;assert.match(String(url),/_pollocloud\/me/);return new Response('{}',{status:401});};
  try{
  const context={waitUntil:()=>{}},url='http://local/api/daily-diagnosis?platform=web&period=2026-11-08';
@@ -194,7 +218,7 @@ test('manual dispatch starts only the selected queued scope, bypasses automatic 
  assert.equal((await tickDailyDiagnoses(env,d)).status,'waiting_report');
  await markDailyDiagnosisDirty(env);
  const today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
- db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1`);
+ db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1:confirmed-anomaly-v2`);
  db.exec('UPDATE diagnosis_dispatch SET lease_until=0');
  await regenerateDailyDiagnosis(env,'app',day);
  await regenerateDailyDiagnosis(env,'app',day);
@@ -224,12 +248,13 @@ test('cache-only invalidation never resets the diagnosis buffer or revision',asy
 test('manual run HTTP endpoint authenticates and completes exactly one existing queued diagnosis',async()=>{
  const {env,db}=setup();
  const stamp=new Date().toISOString(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
- db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1`);
+ db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1:confirmed-anomaly-v2`);
  db.prepare("INSERT INTO daily_diagnosis_jobs(run_id,platform,period,baseline,input_hash,evidence,status,requested_by,created_at) VALUES('manual-http','web',?,'2026-11-01','hash',?,'queued','automatic',?)").run(day,JSON.stringify(evidence()),stamp);
  db.prepare("INSERT INTO daily_diagnosis_state(platform,period,baseline,active,status,input_hash,updated_at) VALUES('web',?,'2026-11-01',1,'queued','hash',?)").run(day,stamp);
  const b=await build({entryPoints:['worker/index.ts'],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});
  const {default:worker}=await import(`data:text/javascript;base64,${Buffer.from(b.outputFiles[0].text).toString('base64')}`);
  const {POLLOCLOUD_APP_OWNER_ID}=await import('../shared/auth.constants.ts');
+ installMonitorFixture(db);
  const original=globalThis.fetch;let calls=0;
  globalThis.fetch=async url=>{assert.match(String(url),/moonshot|kimi/,'manual diagnosis may call the model, never a source warehouse');calls++;return new Response(`data: ${JSON.stringify({choices:[{delta:{content:'manual raw report'},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`);};
  try{
@@ -285,7 +310,7 @@ test('Web success and 大盘 failure retain independent task and report states w
 
 test('cron response waits for the persisted diagnosis, rather than returning early streaming headers',async()=>{
  const {env,db}=setup();const stamp=new Date().toISOString(),today=new Date(Date.now()+8*3600000).toISOString().slice(0,10);
- db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1`);
+ db.prepare('UPDATE daily_diagnosis_monitor SET checked_revision=revision,checked_day=?,checked_version=?').run(today,`${REPORT_SKILL_SHA256}:kimi-k3:overall-companion-v1:weekly-coverage-v1:confirmed-anomaly-v2`);
  db.prepare("INSERT INTO daily_diagnosis_jobs(run_id,platform,period,baseline,input_hash,evidence,status,requested_by,created_at) VALUES('await-cron','web',?,'2026-11-01','hash',?,'queued','automatic',?)").run(day,JSON.stringify(evidence()),stamp);
  db.prepare("INSERT INTO daily_diagnosis_state(platform,period,baseline,active,status,input_hash,updated_at) VALUES('web',?,'2026-11-01',1,'queued','hash',?)").run(day,stamp);
  const b=await build({entryPoints:['worker/index.ts'],bundle:true,platform:'node',format:'esm',write:false,logLevel:'silent'});const {default:worker}=await import(`data:text/javascript;base64,${Buffer.from(b.outputFiles[0].text).toString('base64')}`);
@@ -381,4 +406,20 @@ test('explicit historical rerun preserves yesterday automatic queue and does not
  assert.equal(db.prepare("SELECT status FROM daily_diagnosis_jobs WHERE run_id='yesterday'").get().status,'queued');
  assert.notEqual(db.prepare('SELECT checked_day FROM daily_diagnosis_monitor').get().checked_day,'2026-11-12');
  assert.equal(db.prepare("SELECT count(*) n FROM daily_diagnosis_jobs WHERE period=? AND requested_by='automatic'").get(day).n,1);
+});
+
+test('new detector policy replaces an old-rule report once and then reuses the current-policy result',async()=>{
+ const {env,db}=setup(); let calls=0;
+ const generate=async()=>{calls++;return `report ${calls}`;};
+ await tickDailyDiagnoses(env,deps({generate}));
+ assert.equal(calls,1);
+ await markDailyDiagnosisDirty(env,0);
+ const fresh={...signal(),validation:{method:'daily_weekly_weekday_confirmed_v2',status:'anomaly',platform:'web',period:day}};
+ const revised=deps({generate,collect:async()=>({...evidence(),monitoring:[fresh.validation]}),detect:async()=>({method:'daily_weekly_weekday_confirmed_v2',latestDay:day,alerts:[fresh]})});
+ await tickDailyDiagnoses(env,revised);
+ assert.equal(calls,2);
+ assert.equal((await getDailyDiagnosis(env,'web')).status,'success');
+ await markDailyDiagnosisDirty(env,0);await tickDailyDiagnoses(env,revised);
+ assert.equal(calls,2);
+ db.close();
 });

@@ -1,3 +1,4 @@
+import { currentDiagnosisSignals } from './daily-diagnosis-policy';
 import { RENEWAL_COLUMNS, renewalRefreshRanges, renewalTotalsRows } from '../shared/renewal-source.ts';
 import { buildRenewalSql } from '../server/modules/maxcompute/renewal-sql.ts';
 import { renewalRowsByDate, publishRenewalRows } from './renewal-store.ts';
@@ -35,7 +36,8 @@ import { buildMiddleTableSql } from '../server/modules/maxcompute/middle-table-s
 import { POLLOCLOUD_APP_OWNER_ID } from '../shared/auth.constants';
 import { reportGenerations } from './report-jobs';
 import { getDailyDiagnosis, markDailyDiagnosisDirty, regenerateDailyDiagnosis, tickDailyDiagnoses } from './daily-diagnosis-jobs';
-import { mergeAnomalyDates } from './anomaly-dates';
+import { detectGmvAnomalies } from './anomaly-detector';
+import { GMV_ANOMALY_METHOD } from '../shared/gmv-anomaly';
 import { buildReportEvidence, normalizeProductAction } from './report-evidence';
 import { loadReportSources } from './report-evidence-loader';
 import type { AdsAggregate, AdsOverviewResponse, DashboardAttributionsResponse, DashboardGmvAnomalyResponse, ReportGenerationRequest, ReportGenerationStatus, ReportSummary, AttributionItem, AttributionDriverItem, SyncDataset, SyncMode, SyncRunStatus, SyncRunResponse, CreativeChainTrendPoint, CreativeOverviewResponse } from '../shared/api.interface';
@@ -161,7 +163,7 @@ async function cachedDashboardResponse(env: Env, request: Request, context: { wa
   const url = new URL(request.url);
   url.searchParams.delete('cacheBust');
   url.searchParams.sort();
-  const version = url.pathname === '/api/dashboard/chain-funnel' ? 'v13-chain-day' : url.pathname === '/api/dashboard/attributions' ? 'v10-renewal-7d' : url.pathname === '/api/dashboard/payment-analysis' ? 'v10-payment-orders' : url.pathname === '/api/dashboard/creative-overview' ? 'v10-creative-summary' : url.pathname === '/api/dashboard/overview' ? 'v10-renewal-7d' : url.pathname === '/api/dashboard/ads-overview' ? 'v6-ads-lazy' : url.pathname === '/api/dashboard/gmv-anomalies' ? 'v5-anomaly-scope' : url.pathname === '/api/dashboard/payment-trend' ? 'v6-payment-orders' : 'v3';
+  const version = url.pathname === '/api/dashboard/chain-funnel' ? 'v13-chain-day' : url.pathname === '/api/dashboard/attributions' ? 'v10-renewal-7d' : url.pathname === '/api/dashboard/payment-analysis' ? 'v10-payment-orders' : url.pathname === '/api/dashboard/creative-overview' ? 'v10-creative-summary' : url.pathname === '/api/dashboard/overview' ? 'v10-renewal-7d' : url.pathname === '/api/dashboard/ads-overview' ? 'v6-ads-lazy' : url.pathname === '/api/dashboard/gmv-anomalies' ? 'v6-anomaly-confirmed' : url.pathname === '/api/dashboard/payment-trend' ? 'v6-payment-orders' : 'v3';
   const key = `${version}:${url.pathname}?${url.searchParams}`;
   const isCacheablePayload = (payload: string) => {
     if (!['/api/dashboard/chain-funnel','/api/dashboard/creative-overview','/api/dashboard/ads-overview'].includes(url.pathname)) return true;
@@ -1204,18 +1206,8 @@ async function gmvCoverage(env: Env) {
   return json({ weekCount: Math.max(...Object.values(platforms).map((value) => (value as { weeks: unknown[] }).weeks.length)), platforms });
 }
 
-function percentile(values: number[], quantile: number) {
-  const sorted = [...values].sort((a, b) => a - b);
-  if (sorted.length === 0) return 0;
-  const position = (sorted.length - 1) * quantile;
-  const lower = Math.floor(position);
-  const upper = Math.ceil(position);
-  if (lower === upper) return sorted[lower];
-  return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
-}
-
 export async function gmvAnomalies(env: Env, asOfDate?: string, scope: DashboardPlatform = 'all') {
-  const empty = () => json({ latestWeek: '', latestDay: '', anomalyDates: [], method: 'daily_and_weekly_rolling_p95_p05_min_10pct', alerts: [] });
+  const empty = () => json({ latestWeek: '', latestDay: '', anomalyDates: [], assessments: [], method: GMV_ANOMALY_METHOD, alerts: [] });
   if (!env.DB) return empty();
   const latestPeriods = await Promise.all([
     latestDailyPeriod(env, 'pay_type_daily'),
@@ -1228,129 +1220,13 @@ export async function gmvAnomalies(env: Env, asOfDate?: string, scope: Dashboard
   const latestPeriod = latestPeriods[0] ? [asOfDate || lastCompleteDay, lastCompleteDay, latestPeriods[0]].sort()[0] : '';
   if (!latestPeriod || latestPeriods.length < 3) return empty();
   const endDate = latestPeriod;
-  // Keep enough data for twelve complete business weeks plus the current
-  // partial week and the prior-day / prior-week comparison points.
-  const startDate = shiftDate(latestPeriod, -120);
-  let anomalyDates: string[] = [];
-  try {
-    const rows = await queryRows(env, `SELECT DISTINCT period FROM daily_diagnosis_state AS state
-      WHERE platform=? AND active=1 AND period BETWEEN ? AND ?
-      AND EXISTS (SELECT 1 FROM json_each(state.signals) AS signal
-        WHERE json_extract(signal.value,'$.platform')=state.platform
-        AND json_extract(signal.value,'$.period')=state.period
-        AND json_extract(signal.value,'$.metric')='totalGmv')
-      ORDER BY period`, scope, startDate, latestPeriod);
-    anomalyDates = rows.map(row => asText(row.period)).filter(Boolean);
-  } catch {
-    // Older installations may not have diagnosis state yet; anomaly detection
-    // remains available and the calendar simply has no historical markers.
-  }
+  // Ninety calendar days, each with twelve prior complete weeks and comparison points.
+  const startDate = shiftDate(latestPeriod, -210);
   const payRows = await queryRows(env, `SELECT period,week_start,platform,SUM(gmv_usd) AS gmv_usd FROM pollo_da_fact_rows_read
     WHERE dataset='pay_type' AND dataset_kind='daily' AND period BETWEEN ? AND ?
     AND (attribution_type IS NULL OR (attribution_type='NONE' AND pay_category IN ('ACTIVE_PAYMENT','AUTO_RENEWAL','API') AND pay_type<>'汇总'))
     GROUP BY period,week_start,platform`, startDate,endDate);
-  const alerts: Array<Record<string, unknown>> = [];
-  const monitoredPlatforms: string[] = [];
-  const MIN_COMPLETE_WEEKS = 12;
-  const MIN_THRESHOLD_SAMPLES = 8;
-  const directionFor = (change: number, history: number[]) => {
-    if (history.length < MIN_THRESHOLD_SAMPLES) return null;
-    const upper = Math.max(percentile(history, 0.95), 0.10);
-    const lower = Math.min(percentile(history, 0.05), -0.10);
-    if (change >= upper) return { direction: 'up' as const, threshold: upper };
-    if (change <= lower) return { direction: 'down' as const, threshold: lower };
-    return null;
-  };
-  for (const platform of ['all', 'web', 'app'] as const) {
-    const pay = payRows.filter((row) => asText(row.platform) === platform);
-    const metrics = [
-      { key: 'totalGmv', rows: pay, field: 'gmv_usd' },
-    ] as const;
-    for (const metric of metrics) {
-      const byDay = new Map<string, { value: number; week: string }>();
-      for (const row of metric.rows) {
-        const period = asText(row.period);
-        if (!period || period > latestPeriod) continue;
-        const current = byDay.get(period) || { value: 0, week: asText(row.week_start) };
-        current.value += asNumber(row[metric.field]);
-        if (!current.week) current.week = asText(row.week_start);
-        byDay.set(period, current);
-      }
-      const dates = [...byDay.keys()].sort();
-      if (dates.length < 2 || dates.at(-1) !== latestPeriod) continue;
-      const valueAt = (period: string) => byDay.get(period)?.value || 0;
-      const completeWeeks = new Set(
-        [...byDay.values()].reduce((weeks, item) => {
-          if (item.week) weeks.add(item.week);
-          return weeks;
-        }, new Set<string>()),
-      );
-      const weekDates = new Map<string, Set<string>>();
-      for (const [period, item] of byDay) {
-        if (!item.week) continue;
-        const set = weekDates.get(item.week) || new Set<string>();
-        set.add(period);
-        weekDates.set(item.week, set);
-      }
-      const completeWeekKeys = [...completeWeeks]
-        .filter((week) => (weekDates.get(week)?.size || 0) >= WEEK_DAYS)
-        .sort();
-      if (completeWeekKeys.length < MIN_COMPLETE_WEEKS) continue;
-      const historyWeeks = new Set(completeWeekKeys.slice(-MIN_COMPLETE_WEEKS));
-      const historicalDates = dates.filter((period) => historyWeeks.has(byDay.get(period)?.week || ''));
-
-      // Daily comparison: latest day versus the previous available day. The
-      // threshold is learned from day-over-day changes inside the last twelve
-      // complete business weeks, so it does not depend on a short 13-day tail.
-      const previousDate = shiftDate(latestPeriod, -1);
-      const currentValue = valueAt(latestPeriod);
-      const previousValue = valueAt(previousDate);
-      if (currentValue > 0 && previousValue > 0 && valueAt(shiftDate(latestPeriod, -7)) > 0) monitoredPlatforms.push(platform);
-      if (currentValue > 0 && previousValue > 0) {
-        const dailyHistory = historicalDates.slice(1).flatMap((period, index) => {
-          const previous = historicalDates[index];
-          const value = valueAt(period);
-          const prior = valueAt(previous);
-          return value > 0 && prior > 0 ? [value / prior - 1] : [];
-        });
-        const change = currentValue / previousValue - 1;
-        const signal = directionFor(change, dailyHistory);
-        if (signal) alerts.push({
-          platform, metric: metric.key, period: latestPeriod, baselinePeriod: previousDate,
-          window: 'day', direction: signal.direction, change, threshold: signal.threshold,
-          currentDailyAvg: currentValue, previousDailyAvg: previousValue,
-          historyCount: dailyHistory.length, baselineWindow: '12_complete_weeks',
-        });
-      }
-
-      // Weekly comparison: latest day versus the same weekday in the prior
-      // week. Historical samples use the same weekday pairs across the last
-      // twelve complete business weeks.
-      const previousWeekDate = shiftDate(latestPeriod, -7);
-      const previousWeekValue = valueAt(previousWeekDate);
-      if (currentValue > 0 && previousWeekValue > 0) {
-        const weeklyHistory = historicalDates.flatMap((period) => {
-          const priorPeriod = shiftDate(period, -7);
-          const value = valueAt(period);
-          const prior = valueAt(priorPeriod);
-          return value > 0 && prior > 0 ? [value / prior - 1] : [];
-        });
-        const change = currentValue / previousWeekValue - 1;
-        const signal = directionFor(change, weeklyHistory);
-        if (signal) alerts.push({
-          platform, metric: metric.key, period: latestPeriod, baselinePeriod: previousWeekDate,
-          window: 'week', direction: signal.direction, change, threshold: signal.threshold,
-          currentDailyAvg: currentValue, previousDailyAvg: previousWeekValue,
-          historyCount: weeklyHistory.length, baselineWindow: '12_complete_weeks',
-        });
-      }
-    }
-  }
-  // Persisted diagnosis state is useful for historical markers, but the latest
-  // day must follow the live detector. A queued/running/stale diagnosis must
-  // not paint a red calendar ring when the current threshold check is clear.
-  anomalyDates = mergeAnomalyDates(anomalyDates, latestPeriod, alerts, scope);
-  return json({ latestWeek: '', latestDay: latestPeriod, anomalyDates, method: 'daily_and_weekly_rolling_p95_p05_min_10pct', monitoredPlatforms, alerts });
+  return json(detectGmvAnomalies(payRows as Array<{period: unknown; platform: unknown; gmv_usd: unknown}>, latestPeriod, scope));
 }
 
 async function paymentTrend(env: Env, request: Request) {
@@ -3487,15 +3363,23 @@ export default {
         const period = url.searchParams.get('period') || undefined;
         if (!['all','web','app'].includes(platform) || (period && !/^\d{4}-\d{2}-\d{2}$/.test(period))) return errorResponse('日诊断参数无效', 400);
         const scope = platform as 'all'|'web'|'app';
-        if (request.method === 'GET' && url.pathname === '/api/daily-diagnosis') return json(await getDailyDiagnosis(env, scope, period, url.searchParams.get('taskOnly') === '1'));
+        if (request.method === 'GET' && url.pathname === '/api/daily-diagnosis') {
+          const saved = await getDailyDiagnosis(env, scope, period, true);
+          if (!saved.period) return json(saved);
+          const detection = await (await gmvAnomalies(env, saved.period, scope)).json() as DashboardGmvAnomalyResponse;
+          return json(await getDailyDiagnosis(env, scope, period, url.searchParams.get('taskOnly') === '1', detection));
+        }
         if (request.method === 'POST') {
           const denial = await authorizeDashboardMutation(request);
           if (denial) return denial;
           if (!period) return errorResponse('缺少异动日期', 400);
+          const currentDetection = await (await gmvAnomalies(env, period, scope)).json() as DashboardGmvAnomalyResponse;
+          const freshSignals = currentDiagnosisSignals(currentDetection.alerts, scope, period);
+          if (currentDetection.latestDay !== period || !freshSignals.length) return errorResponse('该日当前未确认 GMV 异动，不生成异常诊断', 409);
           const runId = url.searchParams.get('runId');
           const queued = runId && url.pathname === '/api/daily-diagnosis/run'
             ? await getDailyDiagnosis(env, scope, period, true)
-            : await regenerateDailyDiagnosis(env, scope, period);
+            : await regenerateDailyDiagnosis(env, scope, period, freshSignals);
           if (runId && queued.task?.runId !== runId) return errorResponse('任务已被新版本替代，请刷新任务状态',409);
           if (runId && queued.status !== 'queued') return json(queued);
           if (url.pathname !== '/api/daily-diagnosis/run') return json(queued);

@@ -1,3 +1,4 @@
+import type { GmvAnomalyAssessment } from './gmv-anomaly';
 /* 前后端共享的类型写在这里 */
 
 export const PLATFORMS = ['web', 'app'] as const;
@@ -391,6 +392,7 @@ export interface GmvAnomalyAlert {
   previousDailyAvg: number;
   historyCount: number;
   baselineWindow: '12_complete_weeks';
+  validation?: GmvAnomalyAssessment;
 }
 
 export interface DashboardGmvAnomalyResponse {
@@ -399,7 +401,8 @@ export interface DashboardGmvAnomalyResponse {
   latestDay: string;
   /** Dates with an active anomaly in the selected dashboard scope. */
   anomalyDates?: string[];
-  method: 'daily_and_weekly_rolling_p95_p05_min_10pct';
+  assessments?: GmvAnomalyAssessment[];
+  method: 'daily_and_weekly_rolling_p95_p05_min_10pct' | 'daily_weekly_weekday_confirmed_v2';
   alerts: GmvAnomalyAlert[];
 }
 

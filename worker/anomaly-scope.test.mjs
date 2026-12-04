@@ -20,6 +20,7 @@ test('one live detector keeps each calendar scoped while returning all signals f
   db.exec(`CREATE TABLE pollo_da_fact_rows(dataset,period,week_start,platform,gmv_usd,dataset_kind,attribution_type,pay_category,pay_type);
     CREATE VIEW pollo_da_fact_rows_read AS SELECT * FROM pollo_da_fact_rows;
     CREATE TABLE pollo_da_chain_funnel(period);
+    CREATE TABLE pollo_da_renewal_daily_read(period,platform_type,plan_tier);
     CREATE TABLE daily_diagnosis_state(period,platform,active,signals);`);
   const insert = db.prepare(
     "INSERT INTO pollo_da_fact_rows VALUES('pay_type',?,?,?,?,'daily','NONE','ACTIVE_PAYMENT','首订')",
@@ -37,6 +38,7 @@ test('one live detector keeps each calendar scoped while returning all signals f
       insert.run(period, week, platform, value);
   }
   db.prepare('INSERT INTO pollo_da_chain_funnel VALUES(?)').run(day);
+  db.prepare("INSERT INTO pollo_da_renewal_daily_read VALUES(?,'ALL','ALL')").run(day);
   db.prepare("INSERT INTO pollo_da_fact_rows(dataset,period) VALUES('renewal',?)").run(day);
   const state = db.prepare('INSERT INTO daily_diagnosis_state VALUES(?,?,1,?)');
   const historical = shift(day, -3),
@@ -70,8 +72,10 @@ test('one live detector keeps each calendar scoped while returning all signals f
     assert.ok(all.alerts.length > 0);
     assert.ok(all.alerts.every((alert) => alert.platform === 'all'));
     assert.deepEqual(web.alerts, all.alerts, 'background diagnosis still receives complete cross-platform signals');
-    assert.deepEqual(all.anomalyDates, [historical, day]);
-    assert.deepEqual(web.anomalyDates, [historical]);
+    assert.deepEqual(all.anomalyDates, [day]);
+    assert.deepEqual(web.anomalyDates, []);
+    assert.ok(web.assessments.some(a => a.platform === 'web' && a.status === 'normal'));
+    assert.ok(!web.anomalyDates.includes(historical), 'saved old-rule diagnoses cannot mark the new calendar');
     assert.deepEqual(app.anomalyDates, []);
     assert.ok(!all.anomalyDates.includes(companion), 'a companion diagnosis is not an overall anomaly');
   } finally {

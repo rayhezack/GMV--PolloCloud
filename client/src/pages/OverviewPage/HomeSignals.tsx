@@ -1,3 +1,5 @@
+import { GMV_ANOMALY_RULE, anomalyAssessmentText, type GmvAnomalyAssessment } from '@shared/gmv-anomaly';
+import { changePct } from '@shared/format';
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
@@ -15,8 +17,10 @@ export function HomeSignals({
   renderProcess,
   primarySignal,
   diagnosis,
+  assessment,
 }: {
   diagnosis?: ReactNode;
+  assessment?: GmvAnomalyAssessment;
   latestDate: string;
   signals: Alert[];
   loading: boolean;
@@ -43,10 +47,7 @@ export function HomeSignals({
                 <span>
                   {loading ? '读取中' : monitorAvailable ? (signals.length ? '项异动' : '无异动') : '等待监测数据'}
                 </span>
-                <Definition label="异动阈值说明">
-                  大盘、Web、App 分别按最近 12 个完整业务周计算动态阈值，较前一日与上周同日分别计算。 上涨阈值取
-                  max（P95，10%），下降阈值取 min（P5，−10%）；10% 只是最低门槛，任一比较触发即为异动。
-                </Definition>
+                <Definition label="异动阈值说明">{GMV_ANOMALY_RULE}</Definition>
               </div>
               <div className="daily-signal-list">
                 {signals.map((alert) => (
@@ -63,6 +64,12 @@ export function HomeSignals({
                   </Link>
                 ))}
               </div>
+              {!loading && assessment && !signals.length && (
+                <p className="daily-muted">
+                  {anomalyAssessmentText(assessment)}
+                  {assessment.week ? `；较上周同日 ${changePct(assessment.week.change)}` : ''}。
+                </p>
+              )}
               {!loading && !monitorAvailable && <p className="daily-muted">监测数据暂不可用</p>}
               <Button
                 className="daily-monitor-link"

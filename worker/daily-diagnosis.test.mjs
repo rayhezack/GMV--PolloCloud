@@ -81,10 +81,11 @@ test('actions cover exactly four weeks through the anomaly day, prioritize basel
   assert.equal(a.searchStart,'2026-10-10');assert.deepEqual(a.eligible.map(r=>r.record_id),['1','2','3']);assert.deepEqual(a.eligible.map(r=>r.priorityWindow),[false,true,true]);
 });
 
-test('actual existing detector reproduces P95/P05 and minimum 10% thresholds; retrospective cutoff preserves current behavior',async()=>{
+test('actual detector confirms P95/P05 candidates with same-weekday levels and preserves retrospective cutoff',async()=>{
   const db=new DatabaseSync(':memory:');
-  db.exec(`CREATE TABLE pollo_da_fact_rows(dataset,period,week_start,platform,platform_type,gmv_usd,renew_amount_usd,attribution_type,pay_category,pay_type); CREATE VIEW pollo_da_fact_rows_read AS SELECT * FROM pollo_da_fact_rows; CREATE TABLE pollo_da_chain_funnel(period,week_start,platform,device_type,creation_cnt_30d_label,active_uv,paywall_expose_uv,paywall_submit_uv,pay_uv,gmv_usd,user_lifecycle);`);
+  db.exec(`CREATE TABLE pollo_da_fact_rows(dataset,period,week_start,platform,platform_type,gmv_usd,renew_amount_usd,attribution_type,pay_category,pay_type); CREATE VIEW pollo_da_fact_rows_read AS SELECT * FROM pollo_da_fact_rows; CREATE TABLE pollo_da_renewal_daily_read(period,platform_type,plan_tier); CREATE TABLE pollo_da_chain_funnel(period,week_start,platform,device_type,creation_cnt_30d_label,active_uv,paywall_expose_uv,paywall_submit_uv,pay_uv,gmv_usd,user_lifecycle);`);
   db.exec("ALTER TABLE pollo_da_fact_rows ADD COLUMN dataset_kind TEXT DEFAULT 'daily'");
+  db.prepare("INSERT INTO pollo_da_renewal_daily_read VALUES(?,'ALL','ALL')").run(D);
   const insert=db.prepare('INSERT INTO pollo_da_fact_rows(dataset,period,week_start,platform,platform_type,gmv_usd,renew_amount_usd,attribution_type,pay_category,pay_type) VALUES(?,?,?,?,?,?,?,?,?,?)');
   const chain=db.prepare('INSERT INTO pollo_da_chain_funnel VALUES(?,?,?,?,?,?,?,?,?,?,?)');
   for(let i=0;i<100;i++){
@@ -160,4 +161,11 @@ test('overall companion model prompt fixes report scope to overall, while keepin
   return new Response(`data: ${JSON.stringify({choices:[{delta:{content:'# 大盘日诊断'},finish_reason:'stop'}]})}\n\ndata: [DONE]\n\n`);
  };
  try{assert.equal(await generateMarkdown({KIMI_API_KEY:'fixture'},e),'# 大盘日诊断');}finally{globalThis.fetch=original;}
+});
+
+test('multi-baseline validation travels with diagnosis evidence and unconfirmed signals are rejected',()=>{
+ const validation={method:'daily_weekly_weekday_confirmed_v2',platform:'web',period:D,status:'anomaly',reason:'confirmed',day:{change:-.2},week:{change:-.15}};
+ const d=buildDailyDiagnosis([signal('week',{validation})],{web:fixture()});
+ assert.deepEqual(d.monitoring,[validation]);
+ assert.throws(()=>dailyComparison([signal('week',{validation:{...validation,status:'normal'}})]),/未经多基线/);
 });

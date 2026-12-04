@@ -1,3 +1,5 @@
+import { currentDiagnosisSignals, sameDiagnosisPolicy, reconcileDailyDiagnosis, type CurrentDailyDetection } from './daily-diagnosis-policy';
+import { GMV_ANOMALY_METHOD } from '../shared/gmv-anomaly';
 import { deferDiagnoses, diagnosesSettling, claimDiagnosisExecution, releaseDiagnosisExecution, DIAGNOSIS_SETTLE_MS } from './diagnosis-dispatch';
 import type { Env } from './index';
 import { collectDailyDiagnosis, dailyComparison, type DailySignal } from './daily-diagnosis';
@@ -10,7 +12,7 @@ import type { DailyDiagnosisStatus, DashboardPlatform } from '../shared/api.inte
 
 type Evidence = Awaited<ReturnType<typeof collectDailyDiagnosis>>;
 type Dependencies = {
-  detect: (period?: string) => Promise<{ latestDay: string; alerts: DailySignal[]; monitoredPlatforms?: string[] }>;
+  detect: (period?: string) => Promise<{ latestDay: string; alerts: DailySignal[]; monitoredPlatforms?: string[]; method?: string }>;
   collect?: (signals: DailySignal[], overallContext?: boolean) => Promise<Evidence>;
   generate?: (evidence: Evidence) => Promise<string>;
 };
@@ -109,7 +111,7 @@ export async function tickDailyDiagnoses(env: Env, dependencies: Dependencies, m
     await run(env, `UPDATE daily_diagnosis_state SET status='weekly',error=NULL,updated_at=?
       WHERE strftime('%w',period)='5' AND current_report_id IS NULL AND status IN ('queued','waiting','failed')
       AND NOT EXISTS(SELECT 1 FROM daily_diagnosis_jobs j WHERE j.platform=daily_diagnosis_state.platform AND j.period=daily_diagnosis_state.period AND (j.status IN ('queued','running') OR j.requested_by='manual'))`,now());
-    const version = `${REPORT_SKILL_SHA256}:${env.KIMI_MODEL || 'kimi-k3'}:overall-companion-v1:weekly-coverage-v1`;
+    const version = `${REPORT_SKILL_SHA256}:${env.KIMI_MODEL || 'kimi-k3'}:overall-companion-v1:weekly-coverage-v1:confirmed-anomaly-v2`;
     if (revision !== snapshot.checked_revision || snapshot.checked_day !== today || snapshot.checked_version !== version || snapshot.retry_pending) {
       const detection = await dependencies.detect(targetPeriod);
       if (detection.latestDay !== targetPeriod) {
@@ -139,7 +141,7 @@ export async function tickDailyDiagnoses(env: Env, dependencies: Dependencies, m
         const existing = (await rows<State>(env,'SELECT * FROM daily_diagnosis_state WHERE platform=? AND period=?',platform,comparison.date))[0];
         // Automatic diagnosis is once per platform/day, even if later source
         // corrections or model/skill revisions change the evidence fingerprint.
-        if (!manual && existing?.current_report_id) {
+        if (!manual && existing?.current_report_id && (detection.method !== GMV_ANOMALY_METHOD || sameDiagnosisPolicy(JSON.parse(existing.signals || '[]'), selected))) {
           const latest = (await rows<{requested_by:string}>(env,'SELECT requested_by FROM daily_diagnosis_jobs WHERE platform=? AND period=? ORDER BY created_at DESC,rowid DESC LIMIT 1',platform,comparison.date))[0];
           if (latest?.requested_by === 'manual') continue;
           await run(env,"UPDATE daily_diagnosis_jobs SET status='superseded' WHERE platform=? AND period=? AND requested_by='automatic' AND status='queued'",platform,comparison.date);
@@ -260,20 +262,25 @@ function dailyTask(job: Job): NonNullable<DailyDiagnosisStatus['task']> {
   };
 }
 
-export async function getDailyDiagnosis(env: Env, platform: DashboardPlatform, period?: string, taskOnly = false): Promise<DailyDiagnosisStatus> {
+export async function getDailyDiagnosis(env: Env, platform: DashboardPlatform, period?: string, taskOnly = false, detection?: CurrentDailyDetection): Promise<DailyDiagnosisStatus> {
   const state = (await rows<State>(env,`SELECT * FROM daily_diagnosis_state WHERE platform=? ${period?'AND period=?':''} ORDER BY period DESC LIMIT 1`,platform,...(period?[period]:[])))[0];
   const monitor = (await rows<{revision:number;checked_revision:number;last_error:string|null}>(env,'SELECT revision,checked_revision,last_error FROM daily_diagnosis_monitor WHERE id=1'))[0];
   if (!state) return {platform,period:period||'',baseline:'',status:'waiting',error:monitor?.last_error||undefined,updatedAt:''};
   const latest = (await rows<Job>(env,'SELECT * FROM daily_diagnosis_jobs WHERE platform=? AND period=? AND input_hash=? ORDER BY created_at DESC,rowid DESC LIMIT 1',platform,state.period,state.input_hash))[0];
   const report = !taskOnly && state.current_report_id ? (await rows<Job>(env,'SELECT * FROM daily_diagnosis_jobs WHERE run_id=?',state.current_report_id))[0] : undefined;
-  return {platform,period:state.period,baseline:state.baseline, status:state.status,
+  const status: DailyDiagnosisStatus = {platform,period:state.period,baseline:state.baseline, status:state.status,
     error:state.error||(latest?.status!=='superseded'?latest?.error:null)||monitor.last_error||undefined,updatedAt:state.updated_at,
     task: latest && latest.status !== 'superseded' ? dailyTask(latest) : undefined,
     report:report?.markdown?{runId:report.run_id,platform,periodStart:report.baseline,periodEnd:report.period,markdown:await readContent(env,report.markdown),modelUsed:report.model,degraded:false,generatedAt:report.finished_at!}:undefined};
+  return detection ? reconcileDailyDiagnosis(status, JSON.parse(state.signals || '[]'), detection) : status;
 }
-export async function regenerateDailyDiagnosis(env: Env, platform: DashboardPlatform, period: string) {
+export async function regenerateDailyDiagnosis(env: Env, platform: DashboardPlatform, period: string, freshSignals?: DailySignal[]) {
   const state = (await rows<State>(env,'SELECT * FROM daily_diagnosis_state WHERE platform=? AND period=?',platform,period))[0];
-  if (!state?.active) throw new Error('该日当前未触发 GMV 异动');
+  if (!state?.active && !freshSignals?.length) throw new Error('该日当前未触发 GMV 异动');
+  if (freshSignals?.length && (!state || !sameDiagnosisPolicy(JSON.parse(state.signals || '[]'), freshSignals))) {
+    await markDailyDiagnosisDirty(env, 0);
+    return { platform, period, baseline: freshSignals.find(s => s.window === 'week')?.baselinePeriod || freshSignals[0].baselinePeriod, status: 'waiting' as const, updatedAt: now() };
+  }
   if (state.status === 'running') return getDailyDiagnosis(env,platform,period);
   if (state.status === 'queued') {
     await run(env, "UPDATE daily_diagnosis_jobs SET requested_by='manual',next_attempt_at=0 WHERE platform=? AND period=? AND status='queued'", platform, period);

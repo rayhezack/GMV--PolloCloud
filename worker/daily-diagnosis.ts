@@ -1,12 +1,13 @@
 import { buildReportEvidence, metric, type EvidenceSources } from './report-evidence.ts';
 import { netChangeShare } from '../shared/rate-attribution.ts';
+import type { GmvAnomalyAssessment } from '../shared/gmv-anomaly';
 import { loadReportSources } from './report-evidence-loader.ts';
 
 export type DailySignal = {
   platform: 'all' | 'web' | 'app'; metric: 'totalGmv' | 'activeGmv' | 'renewalGmv';
   period: string; baselinePeriod: string; window: 'day' | 'week'; direction: 'up' | 'down';
   change: number; threshold: number; currentDailyAvg: number; previousDailyAvg: number;
-  historyCount: number; baselineWindow: string;
+  historyCount: number; baselineWindow: string; validation?: GmvAnomalyAssessment;
 };
 const shift = (date: string, n: number) => new Date(Date.parse(`${date}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const validDate = (date: string) => /^\d{4}-\d{2}-\d{2}$/.test(date) && !Number.isNaN(Date.parse(date)) && new Date(date).toISOString().slice(0, 10) === date;
@@ -19,9 +20,10 @@ export function dailyComparison(signals: DailySignal[]) {
   if (new Set(signals.map(s => s.window)).size !== signals.length) throw new Error('同一比较口径的异动信号重复');
   for (const s of signals) {
     if (s.period !== first.period || s.platform !== first.platform || s.metric !== first.metric || !['day','week'].includes(s.window) || s.baselinePeriod !== shift(s.period, s.window === 'day' ? -1 : -7)) throw new Error('必须使用同日、同端、同指标的真实比较信号');
-    if (![s.change,s.threshold,s.currentDailyAvg,s.previousDailyAvg,s.historyCount].every(Number.isFinite) || s.currentDailyAvg <= 0 || s.previousDailyAvg <= 0 || s.historyCount < 8) throw new Error('异动信号数值或历史样本无效');
+    if (![s.change,s.threshold,s.currentDailyAvg,s.previousDailyAvg,s.historyCount].every(Number.isFinite) || s.currentDailyAvg < 0 || s.previousDailyAvg <= 0 || s.historyCount < 8) throw new Error('异动信号数值或历史样本无效');
     if (Math.abs(s.currentDailyAvg / s.previousDailyAvg - 1 - s.change) > 1e-8 || (s.direction === 'up' ? !(s.threshold >= .10 && s.change >= s.threshold) : s.direction === 'down' ? !(s.threshold <= -.10 && s.change <= s.threshold) : true)) throw new Error('信号金额、变化率或触发方向不一致');
   }
+  if (signals.some(s => s.validation && (s.validation.status !== 'anomaly' || s.validation.period !== s.period || s.validation.platform !== s.platform))) throw new Error('未经多基线确认的信号不能生成异常诊断');
   const primary = signals.find(s => s.window === 'week') ?? first;
   return { mode: 'day' as const, platform: first.platform, metric: first.metric, date: first.period, baselineDate: primary.baselinePeriod, primary, supplementary: signals.filter(s => s !== primary) };
 }
@@ -54,7 +56,7 @@ export function buildDailyDiagnosis(signals: DailySignal[], sources: Partial<Rec
   const residual = metric('platform.unallocated', '未分配端差额', sum('baseline') == null ? null : comparison.primary.previousDailyAvg - sum('baseline')!, sum('current') == null ? null : comparison.primary.currentDailyAvg - sum('current')!, 'usd');
   const checks = platformEvidence.flatMap(({ platform, evidence }) => evidence.checks.map(c => ({ ...c, id: `${platform}.${c.id}` })));
   if (comparison.platform !== 'all') checks.push({ id: 'trigger.source', passed: residual.baseline != null && residual.current != null && Math.abs(residual.baseline) < 1e-6 && Math.abs(residual.current) < 1e-6, detail: '触发来源金额与同来源日数据一致，不改用另一套收入金额' });
-  return { schemaVersion: 3 as const, mode: 'day' as const, comparison, platformComparison: { contributions, residual, denominator, metric: comparison.metric }, platformEvidence, checks };
+  return { schemaVersion: 3 as const, mode: 'day' as const, comparison, monitoring: signals.map(s => s.validation).filter(Boolean), platformComparison: { contributions, residual, denominator, metric: comparison.metric }, platformEvidence, checks };
 }
 
 export async function collectDailyDiagnosis(signals: DailySignal[], io: Parameters<typeof loadReportSources>[1], overallContext = false) {

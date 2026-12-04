@@ -1,3 +1,5 @@
+import { AnomalyEvidence } from '@/pages/OverviewPage/AnomalyEvidence';
+import { GMV_ANOMALY_RULE } from '@shared/gmv-anomaly';
 import { ProductActionStack } from '@/pages/OverviewPage/ProductActionStack';
 import { HomeSignals } from '@/pages/OverviewPage/HomeSignals';
 import { Modal, DataFreshness } from '../system';
@@ -205,6 +207,10 @@ export default function DailyActivityRail({
     anomalies.latestDay === latestDate &&
     (!anomalies.monitoredPlatforms || anomalies.monitoredPlatforms.includes(platform)),
   );
+  const assessment =
+    !deviceType && anomalies?.latestDay === latestDate
+      ? anomalies.assessments?.find((a) => a.platform === platform)
+      : undefined;
   const diagnosisPlatforms = dailyDiagnosisScopes(anomalies?.alerts ?? [], latestDate);
   const latestDataDate =
     [sync?.status === 'success' ? sync.endDate : '', LOCAL_DATA_WINDOW?.endDate || '', latestMonitorDate]
@@ -298,6 +304,7 @@ export default function DailyActivityRail({
         <HomeSignals
           latestDate={latestDate}
           signals={signals}
+          assessment={assessment}
           loading={loading}
           monitorAvailable={monitorAvailable}
           onDetails={() => setAlertsOpen(true)}
@@ -386,8 +393,9 @@ export default function DailyActivityRail({
         open={alertsOpen}
         onOpenChange={setAlertsOpen}
         title={`异动监测 · ${latestDate || '最新可用日'}`}
-        description="基于较前一日与上周同日变化的监测结果"
+        description="日环比、上周同日与近期同星期水平交叉核验"
       >
+        {assessment && <AnomalyEvidence assessment={assessment} />}
         <div className="daily-detail-signals">
           {alerts.map((alert) => (
             <Link
@@ -408,11 +416,8 @@ export default function DailyActivityRail({
             </Link>
           ))}
         </div>
-        {!alerts.length && <p className="daily-muted">{platformLabels[platform]} 当日未触发自身的动态异动阈值。</p>}
-        <p className="daily-muted">
-          大盘、Web、App 分别用最近 12 个完整业务周的历史变化率计算阈值，较前一日与上周同日各自计算。 上涨阈值取
-          max（P95，10%），下降阈值取 min（P5，−10%）；10% 是最低变化门槛，不是固定阈值。
-        </p>
+        {!alerts.length && <p className="daily-muted">{platformLabels[platform]} 当日未确认 GMV 异常。</p>}
+        <p className="daily-muted">{GMV_ANOMALY_RULE}</p>
         <Link className="daily-monitor-link" to="/?tab=data#method-anomaly">
           查看完整异动口径
         </Link>
