@@ -1,5 +1,8 @@
 # Pollo AI GMV Dashboard
 
+Development and release source: **`main`**. Work in this project checkout and push to `origin/main`; historical worktrees are reference snapshots. See [branch consolidation](docs/branch-consolidation-20261204.md).
+
+
 Pollo Cloud edition of the GMV trend and attribution dashboard. The SPA is built with Vite; its Worker reads analytical facts from the Pollo DA D1 tables and refreshes new facts through the private `env.ANALYTICS` data binding.
 
 ## Data sources
