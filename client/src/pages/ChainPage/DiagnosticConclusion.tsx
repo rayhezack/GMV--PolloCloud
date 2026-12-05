@@ -92,11 +92,12 @@ export function RateConclusion({
   metric?: string;
   dimension?: string;
 }) {
+  const penetration = metric === '主动付费渗透率';
   const submission = metric === '付费墙提交率';
-  const efficiencyName = submission ? '提交效率' : '支付效率';
-  const structureName = submission ? '曝光结构' : '提交结构';
-  const withinRate = submission ? '付费墙提交率' : '提交支付率';
-  const population = submission ? '曝光人群' : '提交人群';
+  const efficiencyName = penetration ? '渗透效率' : submission ? '提交效率' : '支付效率';
+  const structureName = penetration ? '活跃结构' : submission ? '曝光结构' : '提交结构';
+  const withinRate = penetration ? '主动付费渗透率' : submission ? '付费墙提交率' : '提交支付率';
+  const population = penetration ? '活跃人群' : submission ? '曝光人群' : '提交人群';
   if (!result.valid || result.delta == null)
     return (
       <aside className="chain-reading">
@@ -159,9 +160,11 @@ export function RateConclusion({
               {dominant === 'efficiency'
                 ? `该${dimension}${withinRate}从 ${rate(leading.rate0)} 变为 ${rate(leading.rate1)}，对整体贡献 ${pp(leading.efficiency)} 的${leading.efficiency < 0 ? '下降' : '上升'}。`
                 : `该${dimension}${population}占比从 ${rate(leading.w0)} 变为 ${rate(leading.w1)}，其${withinRate}同期为 ${rate(leading.rate1)}。`}
-              {submission
-                ? '应核对该层级内的付费墙入口、套餐及曝光人群构成。'
-                : `应核对该${dimension}覆盖订单的支付配置与失败记录。`}
+              {penetration
+                ? '可继续点击上方拆解表中的付费墙曝光率、付费墙提交率或提交支付率，定位转化变化所在环节。'
+                : submission
+                  ? '应核对该层级内的付费墙入口、套餐及曝光人群构成。'
+                  : `应核对该${dimension}覆盖订单的支付配置与失败记录。`}
               当前数据未建立具体产品动作与该变化的对应关系。
             </div>
           </li>

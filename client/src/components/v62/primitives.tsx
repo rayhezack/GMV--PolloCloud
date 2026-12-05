@@ -16,7 +16,7 @@ export function Segment<T extends string>({
   value: T;
   onChange: (value: T) => void;
   label: string;
-  variant?: 'compact' | 'icons' | 'liquid';
+  variant?: 'compact' | 'icons' | 'liquid' | 'editorial';
 }) {
   const id = useId();
   const reduced = useReducedMotion();

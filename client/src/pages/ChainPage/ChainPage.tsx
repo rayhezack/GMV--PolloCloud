@@ -11,12 +11,13 @@ import { getChainComparison, type ChainComparison } from '@/api/chain-comparison
 import { useDataCoverage } from '@/components/system/useDataCoverage';
 import { getBusinessWeekStart } from '@shared/business-week';
 import { preferredFactor } from '@shared/chain-comparison';
+import { PAYMENT_PENETRATION_KEY, paymentPenetrationFactor } from '@shared/chain-penetration';
 import { Segment, exportCsv } from '@/components/v62/primitives';
 import PlatformSelect from '@/components/v62/PlatformSelect';
 import ComparisonPicker from '@/components/v62/ComparisonPicker';
 import { FactorTrend } from './FactorTrend';
-import { revenueBuckets, shiftDay } from '@/components/v62/trend-data';
-import type { OverviewTrendPoint } from '@shared/api.interface';
+import { shiftDay } from '@/components/v62/trend-data';
+import { chainTrendBuckets } from './chain-trend';
 import { WorkbenchIcon } from '@/components/icons/WorkbenchIcon';
 
 const valid = (value: string | null): value is string =>
@@ -120,7 +121,16 @@ export default function ChainPage() {
     countryTier,
     planTier,
   ]);
-  const factor = data ? preferredFactor(data.factors, params.get('factor')) : undefined;
+  const penetration =
+    data && chainType === 'active'
+      ? (data.penetration ?? paymentPenetrationFactor(data.factors, data.total?.delta))
+      : null;
+  const requestedFactor = params.get('factor');
+  const factor = data
+    ? requestedFactor === PAYMENT_PENETRATION_KEY && penetration
+      ? penetration
+      : preferredFactor(data.factors, requestedFactor)
+    : undefined;
   const location = useLocation();
   const locatedRequest = useRef('');
   useEffect(() => {
@@ -136,17 +146,9 @@ export default function ChainPage() {
   const trend = useMemo(
     () =>
       factor && data && analysis && baseline && trendEnd
-        ? revenueBuckets(
-            data.trend.map(
-              (row) =>
-                ({
-                  period: row.date,
-                  totalGmv: row.values[factor.key] ?? NaN,
-                  activeGmv: 0,
-                  renewalGmv: 0,
-                }) as OverviewTrendPoint,
-            ),
-            'totalGmv',
+        ? chainTrendBuckets(
+            data.trend,
+            factor.key,
             [shiftDay(analysis, -29), baseline].sort()[0],
             trendEnd,
             granularity,
@@ -161,8 +163,16 @@ export default function ChainPage() {
     if (!data) return;
     const scope = lifecycle
       ? (lifecycle === 'NEW' ? '新用户' : lifecycle === 'OLD' ? '老用户' : '注册未记录') +
-        (creationTier ? ` / ${creationTier}` : '')
+        (creationTier ? ` / ${creationTier}` : countryTier ? ` / ${countryTier}` : '')
       : planTier || '全部';
+    const exportedFactors =
+      chainType === 'active' && penetration
+        ? [
+            ...data.factors.slice(0, 1).map((item) => ({ tier: '因子', item })),
+            { tier: '汇总因子（三率合计，不重复累计）', item: penetration },
+            ...data.factors.slice(1).map((item) => ({ tier: '因子', item })),
+          ]
+        : data.factors.map((item) => ({ tier: '因子', item }));
     exportCsv(`Pollo-chain-${analysis}.csv`, [
       ['分析对象', '层级', '指标', '基准', '分析', 'GMV 贡献', '贡献度'],
       [
@@ -174,9 +184,9 @@ export default function ChainPage() {
         data.total?.delta,
         data.total?.delta ? 1 : null,
       ],
-      ...data.factors.map((item) => [
+      ...exportedFactors.map(({ tier, item }) => [
         scope,
-        '因子',
+        tier,
         item.label,
         item.baseline,
         item.current,
@@ -188,65 +198,75 @@ export default function ChainPage() {
         : []),
     ]);
   };
+  const pageHeader = (
+    <PageHeader
+      title="支付链路"
+      tools={
+        <>
+          <div className="chain-date-tools">
+            <Segment
+              label="对比方式"
+              value={mode}
+              onChange={(value) => update({ mode: value, factor: null, selectedDay: null })}
+              items={[
+                { value: 'week', label: '业务周对比' },
+                { value: 'day', label: '单日对比' },
+              ]}
+            />
+            {analysis && (
+              <ComparisonPicker
+                compactDay
+                ordered
+                baseline={baseline}
+                analysis={analysis}
+                maxDate={latest}
+                mode={mode}
+                onChange={(dates) =>
+                  update({ [analysisKey]: dates.analysis, [baselineKey]: dates.baseline, selectedDay: null })
+                }
+              />
+            )}
+          </div>
+          <PlatformSelect value={platform} onChange={(value) => update({ platform: value })} />
+          <RefreshButton
+            loading={loading || coverageLoading}
+            onRefresh={() => {
+              setLoading(true);
+              setRevision((n) => n + 1);
+            }}
+            label="刷新链路"
+          />
+          <Link className="v62-button" to={`/report?platform=${platform === 'all' ? 'web' : platform}`}>
+            <WorkbenchIcon name="file-chart" />
+            诊断报告
+          </Link>
+        </>
+      }
+    />
+  );
   return (
     <div
-      className="v62-page v62-sheet-page chain-page"
+      className="v62-page v62-sheet-page bento-page chain-page"
       aria-busy={loading || coverageLoading}
       data-dashboard-ready={!coverageLoading && !loading && Boolean(data?.ready) && !error && !coverageError}
     >
-      <PageHeader
-        title="支付链路"
-        tools={
-          <>
-            <div className="chain-date-tools">
-              <Segment
-                label="对比方式"
-                value={mode}
-                onChange={(value) => update({ mode: value, factor: null, selectedDay: null })}
-                items={[
-                  { value: 'week', label: '业务周对比' },
-                  { value: 'day', label: '单日对比' },
-                ]}
-              />
-              {analysis && (
-                <ComparisonPicker
-                  compactDay
-                  ordered
-                  baseline={baseline}
-                  analysis={analysis}
-                  maxDate={latest}
-                  mode={mode}
-                  onChange={(dates) =>
-                    update({ [analysisKey]: dates.analysis, [baselineKey]: dates.baseline, selectedDay: null })
-                  }
-                />
-              )}
-            </div>
-            <PlatformSelect value={platform} onChange={(value) => update({ platform: value })} />
-            <RefreshButton
-              loading={loading || coverageLoading}
-              onRefresh={() => {
-                setLoading(true);
-                setRevision((n) => n + 1);
-              }}
-              label="刷新链路"
-            />
-            <Link className="v62-button" to="/report">
-              <WorkbenchIcon name="文件夹" />
-              诊断报告
-            </Link>
-          </>
-        }
-      />
       {(coverageLoading || loading) && !data ? (
-        <PanelState state="loading" />
+        <div className="bento-card">
+          {pageHeader}
+          <PanelState state="loading" />
+        </div>
       ) : (error || coverageError) && !data ? (
-        <PanelState state="error" reason={error || coverageError} onRetry={() => setRevision((n) => n + 1)} />
+        <div className="bento-card">
+          {pageHeader}
+          <PanelState state="error" reason={error || coverageError} onRetry={() => setRevision((n) => n + 1)} />
+        </div>
       ) : !data?.ready ? (
-        <>
+        <div className="bento-card">
+          {pageHeader}
           <div className="chain-empty-tools">
             <Segment
               label="链路类型"
+              variant="editorial"
               value={chainType}
               onChange={(value) => update({ chainType: value, factor: null })}
               items={[
@@ -256,54 +276,54 @@ export default function ChainPage() {
             />
           </div>
           <PanelState state="empty" reason={data?.reason || '该日链路表或支付结果未被本地快照覆盖'} />
-        </>
+        </div>
       ) : (
         <>
-          {loading && (
-            <div className="chain-refresh-status" role="status">
-              正在更新链路分析…
+          <div className="bento-card chain-hero-card">
+            {pageHeader}
+            <span className="sys-sync-beam" data-active={loading || undefined} aria-hidden="true" />
+            {error && (
+              <div className="chain-refresh-status is-error" role="alert">
+                更新失败，仍显示上次结果：{error}
+              </div>
+            )}
+            <div className="chain-scope-toolbar">
+              <Segment
+                label="链路类型"
+                variant="editorial"
+                value={chainType}
+                onChange={(value) =>
+                  update({ chainType: value, lifecycle: null, creationTier: null, planTier: null, factor: null })
+                }
+                items={[
+                  { value: 'active', label: '主动付费' },
+                  { value: 'renewal', label: '自动续订' },
+                ]}
+              />
             </div>
-          )}
-          {error && (
-            <div className="chain-refresh-status is-error" role="alert">
-              更新失败，仍显示上次结果：{error}
-            </div>
-          )}
-          <div className="chain-scope-toolbar">
-            <Segment
-              label="链路类型"
-              value={chainType}
-              onChange={(value) =>
-                update({ chainType: value, lifecycle: null, creationTier: null, planTier: null, factor: null })
+            <PopulationPicker
+              data={data}
+              populationDimension={populationDimension}
+              onDimensionChange={(value) =>
+                update({
+                  populationDimension: value,
+                  creationTier: null,
+                  countryTier: null,
+                  lifecycle: null,
+                  selectedDay: null,
+                })
               }
-              items={[
-                { value: 'active', label: '主动付费' },
-                { value: 'renewal', label: '自动续订' },
-              ]}
+              onSelect={(scope) =>
+                update({
+                  lifecycle: scope.lifecycle || null,
+                  creationTier: scope.creationTier || null,
+                  countryTier: scope.countryTier || null,
+                  planTier: scope.planTier || null,
+                  selectedDay: null,
+                })
+              }
             />
           </div>
-          <PopulationPicker
-            data={data}
-            populationDimension={populationDimension}
-            onDimensionChange={(value) =>
-              update({
-                populationDimension: value,
-                creationTier: null,
-                countryTier: null,
-                lifecycle: null,
-                selectedDay: null,
-              })
-            }
-            onSelect={(scope) =>
-              update({
-                lifecycle: scope.lifecycle || null,
-                creationTier: scope.creationTier || null,
-                countryTier: scope.countryTier || null,
-                planTier: scope.planTier || null,
-                selectedDay: null,
-              })
-            }
-          />
           <div className="chain-workspace" id="chain-factors">
             <LmdiTable data={data} factor={factor} onChoose={choose} onExport={() => setDetailsOpen(true)} />
             <FactorTrend

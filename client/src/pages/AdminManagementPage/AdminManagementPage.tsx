@@ -3,6 +3,7 @@ import { ShieldCheck, Trash2, UserPlus } from 'lucide-react';
 import { toast } from '@/lib/activity-notifications';
 import { adminMembersApi } from '@/api';
 import { Button } from '@/components/ui/button';
+import { PanelState } from '@/components/system';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -96,9 +97,11 @@ const AdminManagementPage = ({ embedded = false }: { embedded?: boolean }) => {
           <ShieldCheck className="size-5" />
         </span>
         <div>
-          <h1 className={embedded ? 'text-lg font-semibold text-foreground' : 'text-2xl font-semibold text-foreground'}>
-            {embedded ? '访问成员' : '管理员管理'}
-          </h1>
+          {embedded ? (
+            <h2 className="text-lg font-semibold text-foreground">访问成员</h2>
+          ) : (
+            <h1 className="text-2xl font-semibold text-foreground">管理员管理</h1>
+          )}
           <p className="mt-1 text-sm text-muted-foreground">
             管理可同步数据和生成诊断报告的成员。
           </p>
@@ -115,7 +118,8 @@ const AdminManagementPage = ({ embedded = false }: { embedded?: boolean }) => {
         <div className="flex max-w-2xl flex-col gap-3 sm:flex-row sm:items-start">
           <div className="min-w-0 flex-1">
             <input
-              className="h-9 w-full rounded-full border border-border bg-background px-4 text-sm outline-none focus:ring-2 focus:ring-primary/30"
+              aria-label="管理员用户 ID"
+              className="h-9 w-full rounded-full border-0 bg-muted/60 px-4 text-sm text-foreground outline-none transition-colors hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
               value={selectedUserIds.join(', ')}
               onChange={(event) =>
                 setSelectedUserIds(
@@ -150,19 +154,14 @@ const AdminManagementPage = ({ embedded = false }: { embedded?: boolean }) => {
           </div>
         </div>
         {loadError ? (
-          <div className="flex items-center justify-between gap-4 border-y border-destructive/30 bg-destructive/5 px-4 py-5 text-sm text-destructive">
-            <span>{loadError}</span>
-            <Button type="button" variant="outline" onClick={() => void loadMembers()}>
-              重试
-            </Button>
-          </div>
+          <PanelState state="error" reason={loadError} onRetry={() => void loadMembers()} />
         ) : (
-          <div className="overflow-hidden rounded-2xl border border-border">
-            <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_72px] gap-4 bg-muted/40 px-4 py-3 text-xs font-medium text-muted-foreground">
+          <div className="overflow-hidden rounded-xl bg-background">
+            <div className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_72px] gap-4 rounded-lg bg-muted/50 px-4 py-3 text-xs font-medium text-muted-foreground">
               <span>管理员</span><span>权限范围</span><span className="text-right">操作</span>
             </div>
-            {loading ? <div className="px-4 py-8 text-sm text-muted-foreground">正在加载…</div> : members.length === 0 ? <div className="px-4 py-8 text-sm text-muted-foreground">暂无指定管理员</div> : members.map((member) => (
-              <div key={member.userId} className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_72px] items-center gap-4 border-t border-border px-4 py-3 text-sm">
+            {loading ? <PanelState state="loading" /> : members.length === 0 ? <PanelState state="empty" reason="暂无指定管理员" /> : members.map((member) => (
+              <div key={member.userId} className="grid grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_72px] items-center gap-4 border-b border-border/60 px-4 py-3 text-sm">
                 <div className="min-w-0"><div className="truncate font-medium text-foreground">{member.name || member.userId}</div><div className="truncate text-xs text-muted-foreground">{member.userId}</div></div>
                 <span className="text-muted-foreground">同步、报告、管理员</span>
                 <Button type="button" variant="ghost" size="icon" disabled={!canRemove || saving} aria-label={`移除管理员 ${member.name}`} title={canRemove ? '移除管理员' : '至少保留一名管理员'} onClick={() => setMemberToRemove(member)}><Trash2 className="size-4" /></Button>

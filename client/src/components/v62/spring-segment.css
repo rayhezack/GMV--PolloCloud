@@ -57,7 +57,7 @@
 }
 .spring-segment[data-variant='icons'] .spring-segment-pill {
   background: var(--surface);
-  box-shadow: 0 2px 6px rgb(13 37 61 / 0.07);
+  box-shadow: var(--shadow-pill);
 }
 .spring-segment-label .workbench-icon {
   width: 16px;
@@ -74,11 +74,16 @@
 }
 .spring-segment[data-variant='liquid'] .spring-segment-pill {
   background: var(--surface);
-  box-shadow:
-    0 3px 8px rgb(13 37 61 / 0.1),
-    inset 0 1px 0 var(--surface);
+  box-shadow: var(--shadow-pill);
 }
-@media (max-width: 700px) {
+@media (max-width: 760px) {
+  .spring-segment {
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .spring-segment::-webkit-scrollbar {
+    display: none;
+  }
   .spring-segment[data-variant='icons'] {
     gap: 0;
   }
@@ -94,4 +99,37 @@
 .spring-segment[data-variant='liquid'] {
   padding: 2px;
   gap: 0;
+}
+
+/* Uniswap-inspired borderless editorial section tabs with crisp brand violet indicator. */
+.spring-segment[data-variant='editorial'] {
+  padding: 0;
+  gap: var(--space-24);
+  border-radius: 0;
+  background: transparent;
+}
+.spring-segment[data-variant='editorial'] > button {
+  flex: 0 0 auto;
+  padding: var(--space-8) 0 var(--space-12);
+  border-radius: 0;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--text-2);
+  transition: color 140ms ease;
+}
+.spring-segment[data-variant='editorial'] > button:hover {
+  color: var(--text-1);
+}
+.spring-segment[data-variant='editorial'] > button[aria-checked='true'] {
+  color: var(--text-1);
+  font-weight: 600;
+}
+.spring-segment[data-variant='editorial'] .spring-segment-pill {
+  top: auto;
+  height: 2px;
+  border-radius: var(--radius-full);
+  background: var(--accent);
+}
+.spring-segment[data-variant='editorial'] .spring-segment-label {
+  gap: var(--space-8);
 }

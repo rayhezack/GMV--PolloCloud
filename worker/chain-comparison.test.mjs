@@ -361,3 +361,88 @@ test('country dimension is carried into the request scope and cannot reuse creat
     /创作分层/,
   );
 });
+
+test('active payment penetration equals pay_uv/active_uv and rolls up 3 child LMDI effects without double counting', () => {
+  const source = [
+    row(params.baseline, 120, {
+      user_lifecycle: 'NEW',
+      active_uv: 200,
+      paywall_expose_uv: 100,
+      paywall_submit_uv: 30,
+      pay_uv: 6,
+    }),
+    row(params.analysis, 260, {
+      user_lifecycle: 'NEW',
+      active_uv: 250,
+      paywall_expose_uv: 150,
+      paywall_submit_uv: 50,
+      pay_uv: 15,
+    }),
+    row(params.baseline, 300, {
+      user_lifecycle: 'OLD',
+      active_uv: 400,
+      paywall_expose_uv: 160,
+      paywall_submit_uv: 40,
+      pay_uv: 20,
+    }),
+    row(params.analysis, 360, {
+      user_lifecycle: 'OLD',
+      active_uv: 500,
+      paywall_expose_uv: 180,
+      paywall_submit_uv: 45,
+      pay_uv: 22,
+    }),
+  ];
+  const payments = [
+    { period: params.baseline, gmv_usd: 420 },
+    { period: params.analysis, gmv_usd: 620 },
+  ];
+  const full = buildChainComparison(params, source, payments);
+  assert.equal(full.ready, true);
+  // Keep exactly 5 multiplicative leaf factors so accounting never double-counts.
+  assert.equal(full.factors.length, 5);
+  assert.ok(full.penetration);
+  assert.equal(full.penetration.key, 'paymentPenetration');
+  assert.equal(full.penetration.unit, 'rate');
+  close(full.penetration.baseline, (6 + 20) / (200 + 400));
+  close(full.penetration.current, (15 + 22) / (250 + 500));
+  const childKeys = ['subExposeRate', 'subSubmitRate', 'chainPaySuccessRate'];
+  const childEffectSum = childKeys.reduce((s, k) => s + full.factors.find((f) => f.key === k).effect, 0);
+  const childContributionSum = childKeys.reduce((s, k) => s + full.factors.find((f) => f.key === k).contribution, 0);
+  close(full.penetration.effect, childEffectSum);
+  close(full.penetration.contribution, childContributionSum);
+  // 3-factor rollup conservation: DAU + penetration + AOV === 100%
+  const dau = full.factors.find((f) => f.key === 'activeUv');
+  const aov = full.factors.find((f) => f.key === 'chainArppu');
+  close(dau.contribution + full.penetration.contribution + aov.contribution, 1);
+  // Per-lifecycle penetration computed directly from each group's pay_uv / active_uv
+  const newGroup = full.lifecycleGroups.find((g) => g.key === 'NEW');
+  const oldGroup = full.lifecycleGroups.find((g) => g.key === 'OLD');
+  close(newGroup.penetration.baseline, 6 / 200);
+  close(newGroup.penetration.current, 15 / 250);
+  close(oldGroup.penetration.baseline, 20 / 400);
+  close(oldGroup.penetration.current, 22 / 500);
+  // Trend includes paymentPenetration and raw atoms
+  const analysisTrend = full.trend.find((t) => t.date === params.analysis);
+  close(analysisTrend.values.paymentPenetration, (15 + 22) / (250 + 500));
+  assert.equal(analysisTrend.atoms.payUv, 37);
+  assert.equal(analysisTrend.atoms.activeUv, 750);
+  // Zero active_uv in a group never produces 0; returns null
+  const zeroDau = buildChainComparison(
+    params,
+    [
+      ...source,
+      row(params.baseline, 0, {
+        user_lifecycle: 'UNKNOWN',
+        active_uv: 0,
+        paywall_expose_uv: 0,
+        paywall_submit_uv: 0,
+        pay_uv: 0,
+      }),
+    ],
+    payments,
+  );
+  const unknownGroup = zeroDau.lifecycleGroups.find((g) => g.key === 'UNKNOWN');
+  assert.equal(unknownGroup.penetration.baseline, null);
+  assert.equal(unknownGroup.penetration.current, null);
+});

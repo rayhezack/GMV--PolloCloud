@@ -21,10 +21,11 @@ export function RateAnalysisDetails({
   dates?: { baseline: string[]; analysis: string[] };
   mode?: 'day' | 'week';
 }) {
+  const penetration = metric === '主动付费渗透率';
   const submission = metric === '付费墙提交率';
-  const efficiency = submission ? '提交效率' : '支付效率',
-    structure = submission ? '曝光结构' : '提交结构';
-  const population = submission ? '曝光' : '提交';
+  const efficiency = penetration ? '渗透效率' : submission ? '提交效率' : '支付效率',
+    structure = penetration ? '活跃结构' : submission ? '曝光结构' : '提交结构';
+  const population = penetration ? '活跃' : submission ? '曝光' : '提交';
   const rows = result.groups.map((r) => ({ ...r, id: r.key }));
   const download = () =>
     exportCsv(`Pollo-${metric}-${dimension}-Shapley.csv`, [

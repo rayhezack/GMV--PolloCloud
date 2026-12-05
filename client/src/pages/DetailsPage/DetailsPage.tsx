@@ -1,11 +1,11 @@
 import { RefreshButton } from '@/components/system/RefreshButton';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Selector } from '@astryxdesign/core/Selector';
 import { apiRequest } from '@/lib/pollocloud';
 import { STATIC_DEMO_MODE } from '@/lib/demo-data';
 import { DAILY_DATASETS, type DailyDataResponse, type DailyDataset, type DailyColumn } from '@shared/daily-data';
 import { PageHeader, DataTable, PanelState, PanelHeader } from '@/components/system';
-import { Download } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { useOperationalWindow } from '@/components/system/useOperationalWindow';
 import DashboardDateRangePicker from '@/components/dashboard/DashboardDateRangePicker';
 import PlatformSelect from '@/components/v62/PlatformSelect';
@@ -32,6 +32,15 @@ export default function DetailsPage() {
     [data, setData] = useState<DailyDataResponse | null>(null),
     [loading, setLoading] = useState(false),
     [error, setError] = useState('');
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const clearSearch = () => {
+    setSearch('');
+    if (query) {
+      setQuery('');
+      update({ dataPage: '1' });
+    }
+    searchInputRef.current?.focus();
+  };
   useEffect(() => {
     const timer = setTimeout(() => {
       if (search !== query) {
@@ -45,7 +54,6 @@ export default function DetailsPage() {
     if (!latest) return;
     let live = true;
     setLoading(true);
-    setData(null);
     setError('');
     const queryString = new URLSearchParams({
       dataset,
@@ -127,10 +135,11 @@ export default function DetailsPage() {
     lastPage = Math.max(1, Math.ceil((data?.total || 0) / pageSize));
   return (
     <div
-      className="v62-page v62-sheet-page operational-page details-page"
+      className="v62-page v62-sheet-page bento-page operational-page details-page"
       data-dashboard-ready={!loading && Boolean(data?.items.length) && !error}
     >
-      <PageHeader
+      <div className="bento-card details-hero-card">
+        <PageHeader
         title="明细数据"
         tools={
           <>
@@ -156,7 +165,7 @@ export default function DetailsPage() {
       <div className="details-dataset-bar">
         <Segment
           label="核心数据集"
-          variant="icons"
+          variant="editorial"
           value={dataset}
           onChange={(v) => change({ dataset: v, dataSort: 'period', dataDirection: 'desc' })}
           items={Object.entries(DAILY_DATASETS).map(([value, c]) => ({
@@ -176,14 +185,16 @@ export default function DetailsPage() {
           }))}
         />
       </div>
-      <section className="ops-panel details-table-panel">
+      <span className="sys-sync-beam" data-active={loading && Boolean(data) ? 'true' : undefined} aria-hidden="true" />
+      </div>
+      <section className="ops-panel details-table-panel bento-card">
         <PanelHeader
           title={DAILY_DATASETS[dataset].label}
           info={
             <>
               {DAILY_DATASETS[dataset].source}
               。每日原始维度数据，不跨数据集加总；同一数据集也可能含多种维度，核对维度后再汇总。金额单位
-              USD，人数展示整数；订单当量保留小数。导出保留源精度。缺失留空，不补零。
+              USD，人数展示整数；订单量保留小数。导出保留源精度。缺失留空，不补零。
               <br />
               {fields.map((c) => `${c.label}：${c.key}`).join('；')}
             </>
@@ -201,13 +212,32 @@ export default function DetailsPage() {
           }
         />
         <div className="details-filters">
-          <input
-            className="details-search"
-            aria-label="搜索明细数据"
-            placeholder="搜索当前数据集"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+          <div className="details-search-wrap">
+            <input
+              ref={searchInputRef}
+              className="details-search"
+              aria-label="搜索明细数据"
+              placeholder="搜索当前数据集"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && search) {
+                  event.preventDefault();
+                  clearSearch();
+                }
+              }}
+            />
+            {search && (
+              <button
+                type="button"
+                className="details-search-clear"
+                aria-label="清除搜索"
+                onClick={clearSearch}
+              >
+                <X size={14} strokeWidth={2} aria-hidden="true" />
+              </button>
+            )}
+          </div>
           <span>{data?.total != null ? `${count(data.total)} 条` : '—'}</span>
         </div>
         {error || window.error ? (
@@ -226,19 +256,46 @@ export default function DetailsPage() {
             <DataTable
               stickyFirst
               rows={data.items.map((row, i) => ({ ...row, id: `${data.page}-${i}` }))}
-              columns={fields.map((column) => ({
-                key: column.key,
-                minWidth: column.key === 'period' ? 118 : column.kind === 'text' ? 130 : 120,
-                header: column.label,
-                numeric: column.kind !== 'text',
-                sortable: true,
-                onSort: () =>
-                  change({
-                    dataSort: column.key,
-                    dataDirection: sort === column.key && direction === 'desc' ? 'asc' : 'desc',
-                  }),
-                render: (row) => format(row[column.key], column),
-              }))}
+              columns={fields.map((column) => {
+                const isShortTag = [
+                  'platform',
+                  'device_type',
+                  'platform_type',
+                  'plan_tier',
+                  'plan_cycle',
+                  'country',
+                  'country_tier',
+                  'user_tag',
+                ].includes(column.key);
+                const sizing =
+                  column.key === 'period'
+                    ? { weight: 0.95, minWidth: 112 }
+                    : isShortTag
+                      ? { weight: 0.65, minWidth: 76 }
+                      : column.kind === 'currency'
+                        ? { weight: 1.05, minWidth: 132 }
+                        : column.kind !== 'text'
+                          ? { weight: 0.85, minWidth: 96 }
+                          : column.key === 'creation_cnt_30d'
+                            ? { weight: 1.3, minWidth: 148 }
+                            : column.key === 'pay_type'
+                              ? { weight: 1.15, minWidth: 120 }
+                              : { weight: 1, minWidth: 100 };
+                return {
+                  key: column.key,
+                  ...sizing,
+                  header: column.label,
+                  numeric: column.kind !== 'text',
+                  sortable: true,
+                  sortDirection: sort === column.key ? direction : null,
+                  onSort: () =>
+                    change({
+                      dataSort: column.key,
+                      dataDirection: sort === column.key && direction === 'desc' ? 'asc' : 'desc',
+                    }),
+                  render: (row) => format(row[column.key], column),
+                };
+              })}
             />
           </div>
         )}

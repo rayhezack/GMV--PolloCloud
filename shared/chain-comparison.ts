@@ -20,7 +20,26 @@ export type ChainFactor = {
   effect: number | null;
   contribution: number | null;
 };
-export type ChainGroup = { key: string; label: string; baseline: number; current: number; factors: ChainFactor[] };
+import {
+  PAYMENT_PENETRATION_CHILD_KEYS,
+  PAYMENT_PENETRATION_KEY,
+  paymentPenetrationFactor,
+} from './chain-penetration.ts';
+export { PAYMENT_PENETRATION_CHILD_KEYS, PAYMENT_PENETRATION_KEY, paymentPenetrationFactor };
+
+export type ChainGroup = {
+  key: string;
+  label: string;
+  baseline: number;
+  current: number;
+  factors: ChainFactor[];
+  penetration?: ChainFactor;
+};
+export type ChainTrendPoint = {
+  date: string;
+  values: Record<string, number | null>;
+  atoms?: Record<string, number | null>;
+};
 export type ChainComparison = {
   ready: boolean;
   reason?: string;
@@ -33,6 +52,8 @@ export type ChainComparison = {
   paymentTotal?: { baseline: number; current: number; delta: number };
   residual: { baseline: number; current: number; effect: number; contribution: number | null } | null;
   factors: ChainFactor[];
+  /** Active payment penetration = pay_uv / active_uv = expose * submit * pay (rollup of 3 child rates, never double-counted). */
+  penetration?: ChainFactor;
   groups: ChainGroup[];
   /** Registration lifecycle totals, recomputed from atoms before decomposition. */
   lifecycleGroups?: ChainGroup[];
@@ -40,7 +61,7 @@ export type ChainComparison = {
   countryGroups?: ChainGroup[];
   /** Creation groups keyed by creation tier × registration lifecycle. */
   creationGroups?: ChainGroup[];
-  trend: { date: string; values: Record<string, number | null> }[];
+  trend: ChainTrendPoint[];
 };
 
 export const CREATION_TIER_ORDER = [
@@ -68,9 +89,14 @@ export function compareChainGroupKeys(a: string, b: string, type: 'active' | 're
     al.localeCompare(bl)
   );
 }
-export function preferredFactor(factors: ChainFactor[], requested: string | null) {
+export function preferredFactor(
+  factors: ChainFactor[],
+  requested: string | null,
+  summaryFactors?: ChainFactor[],
+) {
+  const pool = summaryFactors?.length ? [...factors, ...summaryFactors] : factors;
   return (
-    factors.find((f) => f.key === requested) ??
+    pool.find((f) => f.key === requested) ??
     factors.reduce<ChainFactor | undefined>(
       (best, f) =>
         f.effect != null && (best?.effect == null || Math.abs(f.effect) > Math.abs(best.effect)) ? f : best,
@@ -78,12 +104,21 @@ export function preferredFactor(factors: ChainFactor[], requested: string | null
     )
   );
 }
-export function contributionScales(data: Pick<ChainComparison, 'factors' | 'groups' | 'residual'>, factor: string) {
+export function contributionScales(
+  data: Pick<ChainComparison, 'factors' | 'groups' | 'residual' | 'penetration'>,
+  factor: string,
+) {
   const maximum = (values: (number | null | undefined)[]) =>
     Math.max(Number.EPSILON, ...values.map((v) => Math.abs(v ?? 0)));
   return {
-    root: maximum(data.factors.map((f) => f.contribution)),
-    child: maximum(data.groups.map((g) => g.factors.find((f) => f.key === factor)?.contribution)),
+    root: maximum([...data.factors.map((f) => f.contribution), data.penetration?.contribution]),
+    child: maximum(
+      data.groups.map((g) =>
+        factor === PAYMENT_PENETRATION_KEY
+          ? (g.penetration ?? paymentPenetrationFactor(g.factors))?.contribution
+          : g.factors.find((f) => f.key === factor)?.contribution,
+      ),
+    ),
   };
 }
 export function residualWarning(data: Pick<ChainComparison, 'factors' | 'residual'>) {

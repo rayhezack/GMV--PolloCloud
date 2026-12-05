@@ -1,6 +1,7 @@
 import { chainAccounting, preciseFactorValue } from '@shared/chain-accounting';
 import { ArrowDownToLine } from 'lucide-react';
 import type { ChainComparison } from '@shared/chain-comparison';
+import { paymentPenetrationFactor } from '@shared/chain-penetration';
 import { metricDifference, share } from '@shared/format';
 import { Modal, DataTable, PeriodHeading } from '@/components/system';
 
@@ -16,8 +17,24 @@ export function ChainDetails({
   onExport: () => void;
 }) {
   const accounting = chainAccounting(data);
+  const penetration =
+    data.comparison.chainType === 'active'
+      ? (data.penetration ?? paymentPenetrationFactor(data.factors, data.total?.delta))
+      : null;
+  const factorRows = penetration
+    ? [
+        ...data.factors.slice(0, 1).map((item) => ({ ...item, id: item.key, residual: false })),
+        {
+          ...penetration,
+          id: penetration.key,
+          label: `${penetration.label}（三率汇总）`,
+          residual: false,
+        },
+        ...data.factors.slice(1).map((item) => ({ ...item, id: item.key, residual: false })),
+      ]
+    : data.factors.map((item) => ({ ...item, id: item.key, residual: false }));
   const rows = [
-    ...data.factors.map((item) => ({ ...item, id: item.key, residual: false })),
+    ...factorRows,
     ...(data.residual
       ? [
           {
@@ -49,6 +66,11 @@ export function ChainDetails({
               {data.factors.map((f) => preciseFactorValue(f[side])).join(' × ')} ={' '}
               {preciseFactorValue(accounting.product[side])}
             </p>
+            {penetration && (
+              <p className="chain-accounting-formula">
+                主动付费渗透率 = 曝光率 × 提交率 × 支付率 = {preciseFactorValue(penetration[side])}
+              </p>
+            )}
             {data.paymentTotal && (
               <p className="chain-accounting-formula">
                 覆盖参考：链路 {preciseFactorValue(accounting[side])} + 未归因差额{' '}
@@ -73,7 +95,7 @@ export function ChainDetails({
         <DataTable
           rows={rows}
           columns={[
-            { key: 'label', header: '过程指标（率为小数）', minWidth: 144, render: (row) => row.label },
+            { key: 'label', header: '过程指标（率为小数）', minWidth: 196, render: (row) => row.label },
             {
               key: 'baseline',
               header: <PeriodHeading label="基准期" dates={data.dates.baseline} mode={data.comparison.mode} />,

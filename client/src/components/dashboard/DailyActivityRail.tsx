@@ -1,7 +1,7 @@
 import { AnomalyEvidence } from '@/pages/OverviewPage/AnomalyEvidence';
 import { GMV_ANOMALY_RULE } from '@shared/gmv-anomaly';
 import { ProductActionStack } from '@/pages/OverviewPage/ProductActionStack';
-import { HomeSignals } from '@/pages/OverviewPage/HomeSignals';
+import { HomeSignals, type HomeProcessState } from '@/pages/OverviewPage/HomeSignals';
 import { Modal, DataFreshness } from '../system';
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { money, changePct } from '@shared/format';
@@ -67,6 +67,8 @@ export default function DailyActivityRail({
   calendarRows,
   calendarWindow = trendWindow,
   renderHeader,
+  alertsOpen: controlledAlertsOpen,
+  onAlertsOpenChange,
 }: {
   platform: DashboardPlatform;
   deviceType?: 'ios' | 'android';
@@ -80,11 +82,9 @@ export default function DailyActivityRail({
   calendarRows?: OverviewTrendPoint[];
   children?: ReactNode;
   renderHeader?: (freshness: ReactNode) => ReactNode;
-  renderProcess?: (state: {
-    alerts: DashboardGmvAnomalyResponse['alerts'];
-    available: boolean;
-    loading: boolean;
-  }) => ReactNode;
+  renderProcess?: (state: HomeProcessState) => ReactNode;
+  alertsOpen?: boolean;
+  onAlertsOpenChange?: (open: boolean) => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { jobs, syncJob, canManage } = useOutletContext<{
@@ -114,7 +114,9 @@ export default function DailyActivityRail({
   const [month, setMonth] = useState<Date>();
   const [selectedDate, setSelectedDate] = useState<Date>();
   const [actionsOpen, setActionsOpen] = useState(false);
-  const [alertsOpen, setAlertsOpen] = useState(false);
+  const [internalAlertsOpen, setInternalAlertsOpen] = useState(false);
+  const alertsOpen = controlledAlertsOpen ?? internalAlertsOpen;
+  const setAlertsOpen = onAlertsOpenChange ?? setInternalAlertsOpen;
   const [updatesOpen, setUpdatesOpen] = useState(false);
   useEffect(() => {
     let live = true;
@@ -168,7 +170,6 @@ export default function DailyActivityRail({
   useEffect(() => {
     let live = true;
     setLoading(true);
-    setAnomalies(null);
     setErrors((current) => current.filter((label) => label !== '异动监测'));
     void getGmvAnomalies(`${syncRevision}:${refreshToken}`, selectedDay || monitorDate || undefined, platform)
       .then((value) => {
@@ -275,9 +276,46 @@ export default function DailyActivityRail({
       aria-busy={loading}
       data-focus-metric={focusedAlert?.metric}
     >
-      {renderHeader?.(<DataFreshness date={latestDataDate} onClick={() => setUpdatesOpen(true)} />)}
-      <div className="v62-home-main">
-        {children}
+      <div className="home-hero-sheet">
+        {renderHeader?.(<DataFreshness date={latestDataDate} onClick={() => setUpdatesOpen(true)} />)}
+        <div className="home-hero-body">
+          {children}
+          <HomeSignals
+            latestDate={latestDate}
+            signals={signals}
+            assessment={assessment}
+            loading={loading}
+            monitorAvailable={monitorAvailable}
+            onDetails={() => setAlertsOpen(true)}
+            anomalyHref={anomalyHref}
+            renderProcess={renderProcess}
+            primarySignal={primarySignal}
+            diagnosis={
+              <div className="v62-calendar-diagnosis" aria-label="诊断报告">
+                <div className="home-report-card">
+                  <DailyReportStack
+                    key={`${focusedAlert?.platform ?? platform}:${latestDate}:${reportMode}`}
+                    mode={reportMode}
+                    platform={focusedAlert?.platform ?? platform}
+                    platforms={diagnosisPlatforms}
+                    period={latestDate}
+                    refreshToken={refreshToken}
+                    canManage={canManage}
+                  />
+                  <button
+                    type="button"
+                    className="v62-week-report-button"
+                    onClick={() => setReportMode((value) => (value === 'day' ? 'week' : 'day'))}
+                  >
+                    {reportMode === 'day' ? '切周报' : '切日报'}
+                  </button>
+                </div>
+              </div>
+            }
+          />
+        </div>
+      </div>
+      <div className="home-lower-folio">
         <section className="daily-bento home-calendar-panel" aria-label="收入日历">
           {calendarRows && onSelectedDayChange ? (
             <GmvCalendar
@@ -299,58 +337,28 @@ export default function DailyActivityRail({
             <div />
           )}
         </section>
-      </div>
-      <div className="v62-home-rail">
-        <HomeSignals
-          latestDate={latestDate}
-          signals={signals}
-          assessment={assessment}
-          loading={loading}
-          monitorAvailable={monitorAvailable}
-          onDetails={() => setAlertsOpen(true)}
-          anomalyHref={anomalyHref}
-          renderProcess={renderProcess}
-          primarySignal={primarySignal}
-          diagnosis={
-            <div className="v62-calendar-diagnosis" aria-label="诊断报告">
-              <DailyReportStack
-                key={`${focusedAlert?.platform ?? platform}:${latestDate}:${reportMode}`}
-                mode={reportMode}
-                platform={focusedAlert?.platform ?? platform}
-                platforms={diagnosisPlatforms}
-                period={latestDate}
-                refreshToken={refreshToken}
-                canManage={canManage}
-              />
-              <button
-                type="button"
-                className="v62-week-report-button"
-                onClick={() => setReportMode((value) => (value === 'day' ? 'week' : 'day'))}
-              >
-                <WorkbenchIcon name="file-chart" />
-                {reportMode === 'day' ? '周诊断报告' : '返回日诊断'}
-              </button>
-            </div>
-          }
-        />
-        <div className="v62-day-actions">
+        <section className="v62-day-actions" aria-labelledby="daily-calendar-title">
           <header>
             <h3 id="daily-calendar-title">产品动作</h3>
             <span className="home-activity-date">
-              <WorkbenchIcon name="日历" />
               {shortDate(latestDate)}{' '}
               {new Intl.DateTimeFormat('zh-CN', { weekday: 'short' }).format(dateOf(latestDate))}
             </span>
-            <Definition>同期产品动作是排查线索，不直接认定为 GMV 变化的原因。</Definition>
           </header>
           {selectedActions.length ? (
-            <ProductActionStack key={platform} date={latestDate} actions={selectedActions} />
+            <ProductActionStack
+              key={platform}
+              date={latestDate}
+              actions={selectedActions}
+              showPlatformTag={platform === 'all'}
+            />
           ) : (
-            <p className="daily-muted">
-              {actionsLoading ? '读取中' : actions?.available ? '当日无产品动作' : '产品动作源暂不可用'}
+            <p className="daily-muted home-actions-empty">
+              {actionsLoading ? '读取中' : actions?.available ? '当日无产品动作记录' : '产品动作源暂不可用'}
             </p>
           )}
-        </div>
+          <p className="home-actions-disclaimer">同期产品动作是排查线索，不直接认定为 GMV 变化的原因。</p>
+        </section>
       </div>
       {!!errors.length && (
         <p className="daily-source-error" role="status">

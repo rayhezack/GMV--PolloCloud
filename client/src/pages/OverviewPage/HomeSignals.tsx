@@ -1,19 +1,25 @@
-import { GMV_ANOMALY_RULE, anomalyAssessmentText, type GmvAnomalyAssessment } from '@shared/gmv-anomaly';
 import { changePct } from '@shared/format';
+import type { GmvAnomalyAssessment } from '@shared/gmv-anomaly';
 import type { ReactNode } from 'react';
-import { Link } from 'react-router-dom';
-import { ArrowDownRight, ArrowUpRight } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Definition } from '@/components/v62/primitives';
 import type { DashboardGmvAnomalyResponse } from '@shared/api.interface';
+
 type Alert = DashboardGmvAnomalyResponse['alerts'][number];
+
+export type HomeProcessState = {
+  alerts: Alert[];
+  available: boolean;
+  loading: boolean;
+  onDetails: () => void;
+  signalCount: number;
+  hasDownSignal: boolean;
+  assessment?: GmvAnomalyAssessment;
+};
+
 export function HomeSignals({
-  latestDate,
   signals,
   loading,
   monitorAvailable,
   onDetails,
-  anomalyHref,
   renderProcess,
   primarySignal,
   diagnosis,
@@ -28,70 +34,50 @@ export function HomeSignals({
   onDetails: () => void;
   anomalyHref: (alert: Alert) => string;
   primarySignal?: Alert;
-  renderProcess?: (state: { alerts: Alert[]; available: boolean; loading: boolean }) => ReactNode;
+  renderProcess?: (state: HomeProcessState) => ReactNode;
 }) {
+  const hasSignal = signals.length > 0;
+  const isDown = primarySignal?.direction === 'down';
+  const weekChange = primarySignal?.change ?? assessment?.week?.change ?? null;
+  const monitorStatus = hasSignal
+    ? isDown
+      ? '确认异常回落'
+      : '确认异常上涨'
+    : '多基线正常区间';
+
   return (
-    <>
-      <section className="daily-bento daily-bento-anomaly" aria-labelledby="daily-anomaly-title">
-        <div className="home-signals-body">
-          <div className="daily-rail-heading">
-            <h2 id="daily-anomaly-title">异动与线索</h2>
-            <span className="v62-day-label">{latestDate}</span>
+    <section className="daily-bento daily-bento-anomaly" aria-label="归因与异动核验">
+      <div className="home-signals-body">
+        {renderProcess?.({
+          alerts: primarySignal ? [primarySignal] : [],
+          available: monitorAvailable,
+          loading,
+          onDetails,
+          signalCount: signals.length,
+          hasDownSignal: signals.some((signal) => signal.direction === 'down'),
+          assessment,
+        })}
+      </div>
+      {!loading && monitorAvailable && (
+        <div
+          className="home-monitor-strip"
+          data-tone={hasSignal ? (isDown ? 'negative' : 'accent') : 'neutral'}
+        >
+          <div className="home-monitor-copy">
+            <span className="home-monitor-dot" aria-hidden="true" />
+            <strong>{monitorStatus}</strong>
+            {weekChange != null && (
+              <span className="home-monitor-delta">
+                {primarySignal?.window === 'day' ? '较前一日' : '较上周同日'} {changePct(weekChange)}
+              </span>
+            )}
           </div>
-          <div className="v62-daily-columns">
-            <div>
-              <div className="daily-anomaly-headline">
-                <strong style={{ color: signals.length ? undefined : 'var(--v62-ink)' }}>
-                  {loading ? '—' : monitorAvailable && signals.length ? signals.length : ''}
-                </strong>
-                <span>
-                  {loading ? '读取中' : monitorAvailable ? (signals.length ? '项异动' : '无异动') : '等待监测数据'}
-                </span>
-                <Definition label="异动阈值说明">{GMV_ANOMALY_RULE}</Definition>
-              </div>
-              <div className="daily-signal-list">
-                {signals.map((alert) => (
-                  <Link key={`${alert.platform}:${alert.metric}`} to={anomalyHref(alert)} className="daily-signal-row">
-                    <span>
-                      {{ all: '全端', web: 'Web', app: 'App' }[alert.platform]} ·{' '}
-                      {{ totalGmv: '大盘 GMV', activeGmv: '主动付费', renewalGmv: '自动续订' }[alert.metric]}
-                      <small>{alert.window === 'day' ? '较前一日' : '较上周同日'}</small>
-                    </span>
-                    <b data-direction={alert.direction}>
-                      {alert.direction === 'down' ? <ArrowDownRight size={14} /> : <ArrowUpRight size={14} />}
-                      {Math.abs(alert.change * 100).toFixed(1)}%
-                    </b>
-                  </Link>
-                ))}
-              </div>
-              {!loading && assessment && !signals.length && (
-                <p className="daily-muted">
-                  {anomalyAssessmentText(assessment)}
-                  {assessment.week ? `；较上周同日 ${changePct(assessment.week.change)}` : ''}。
-                </p>
-              )}
-              {!loading && !monitorAvailable && <p className="daily-muted">监测数据暂不可用</p>}
-              <Button
-                className="daily-monitor-link"
-                variant="ghost"
-                size="sm"
-                onClick={onDetails}
-                disabled={loading || !monitorAvailable}
-              >
-                查看监测详情
-              </Button>
-            </div>
-            <div>
-              {renderProcess?.({
-                alerts: primarySignal ? [primarySignal] : [],
-                available: monitorAvailable,
-                loading,
-              })}{' '}
-            </div>
-          </div>
+          <button type="button" className="home-monitor-link" onClick={onDetails}>
+            核验依据 ↗
+          </button>
         </div>
-        {diagnosis}
-      </section>
-    </>
+      )}
+      {diagnosis}
+    </section>
   );
 }

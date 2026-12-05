@@ -27,6 +27,8 @@ export default function ActiveProcess({
   refreshToken,
   currentPoint,
   baselinePoint,
+  mode: controlledMode,
+  onModeChange,
 }: {
   alerts: DashboardGmvAnomalyResponse['alerts'];
   available: boolean;
@@ -38,9 +40,13 @@ export default function ActiveProcess({
   refreshToken: number;
   currentPoint?: OverviewTrendPoint;
   baselinePoint?: OverviewTrendPoint;
+  mode?: 'payment' | 'chain' | 'renewal';
+  onModeChange?: (mode: 'payment' | 'chain' | 'renewal') => void;
 }) {
   const navigate = useNavigate();
-  const [mode, setMode] = useState<'payment' | 'chain' | 'renewal'>('payment');
+  const [internalMode, setInternalMode] = useState<'payment' | 'chain' | 'renewal'>('payment');
+  const mode = controlledMode ?? internalMode;
+  const setMode = onModeChange ?? setInternalMode;
   const [retry, setRetry] = useState(0),
     [pairPending, setPairPending] = useState(false),
     [pairFailed, setPairFailed] = useState(false);
@@ -208,24 +214,31 @@ export default function ActiveProcess({
           netDelta={total}
           target={Math.abs(total)}
           targetLabel="净变化贡献度"
-          onSourceActivate={(source) => navigate(
-            mode === 'payment'
-              ? paymentContextHref({
-                  platform: scope,
-                  date,
-                  deviceType: scope === platform ? deviceType : undefined,
-                  payType: source.label,
-                  income: contextMetric === 'activeGmv' ? 'ACTIVE_PAYMENT' : contextMetric === 'renewalGmv' ? 'AUTO_RENEWAL' : 'ALL',
-                })
-              : chainContextHref({
-                  platform: scope,
-                  analysisDate: date,
-                  baselineDate: baseline,
-                  chainType,
-                  deviceType: scope === platform ? deviceType : undefined,
-                  factor: source.id,
-                }),
-          )}
+          onSourceActivate={(source) =>
+            navigate(
+              mode === 'payment'
+                ? paymentContextHref({
+                    platform: scope,
+                    date,
+                    deviceType: scope === platform ? deviceType : undefined,
+                    payType: source.label,
+                    income:
+                      contextMetric === 'activeGmv'
+                        ? 'ACTIVE_PAYMENT'
+                        : contextMetric === 'renewalGmv'
+                          ? 'AUTO_RENEWAL'
+                          : 'ALL',
+                  })
+                : chainContextHref({
+                    platform: scope,
+                    analysisDate: date,
+                    baselineDate: baseline,
+                    chainType,
+                    deviceType: scope === platform ? deviceType : undefined,
+                    factor: source.id,
+                  }),
+            )
+          }
         />
       )}
       {!loading && !available && <span className="sys-meta">监测状态暂不可用</span>}

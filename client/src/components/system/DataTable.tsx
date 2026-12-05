@@ -1,12 +1,16 @@
 import type { ReactNode } from 'react';
-import { Table, proportional } from '@astryxdesign/core/Table';
+import { Table, pixel, proportional } from '@astryxdesign/core/Table';
+import { ArrowDown, ArrowUp, ArrowUpDown } from 'lucide-react';
 export type DataRow = Record<string, unknown> & { id: string; kind?: 'total' | 'row' | 'child' | 'residual' };
 export type DataColumn<T> = {
   key: string;
   header: ReactNode;
   numeric?: boolean;
+  width?: number;
+  weight?: number;
   minWidth?: number;
   sortable?: boolean;
+  sortDirection?: 'asc' | 'desc' | null;
   onSort?: () => void;
   render: (row: T) => ReactNode;
 };
@@ -36,10 +40,31 @@ export function DataTable<T extends DataRow>({
         dividers="rows"
         columns={columns.map((c, i) => ({
           key: c.key,
-          width: proportional(c.minWidth ?? (i === 0 ? 160 : 100), { minWidth: c.minWidth ?? (i === 0 ? 130 : 80) }),
+          width:
+            c.width != null
+              ? pixel(c.width)
+              : proportional(c.weight ?? c.minWidth ?? (i === 0 ? 160 : 100), {
+                  minWidth: c.minWidth ?? (i === 0 ? 130 : 80),
+                }),
           header: c.sortable ? (
-            <button type="button" className="sys-sort" onClick={c.onSort}>
-              {c.header} ↕
+            <button
+              type="button"
+              className="sys-sort"
+              onClick={c.onSort}
+              aria-label={
+                typeof c.header === 'string'
+                  ? `${c.header}，${c.sortDirection === 'asc' ? '当前升序' : c.sortDirection === 'desc' ? '当前降序' : '点击排序'}`
+                  : undefined
+              }
+            >
+              <span>{c.header}</span>
+              {c.sortDirection === 'asc' ? (
+                <ArrowUp size={12} className="sys-sort-icon" aria-hidden="true" />
+              ) : c.sortDirection === 'desc' ? (
+                <ArrowDown size={12} className="sys-sort-icon" aria-hidden="true" />
+              ) : (
+                <ArrowUpDown size={12} className="sys-sort-icon" data-idle="true" aria-hidden="true" />
+              )}
             </button>
           ) : (
             c.header
@@ -51,7 +76,14 @@ export function DataTable<T extends DataRow>({
               data-kind={row.kind ?? 'row'}
               data-first={i === 0}
               data-selected={row.id === selectedRowId || undefined}
-              onClick={onRowActivate ? () => onRowActivate(row) : undefined}
+              onClick={
+                onRowActivate
+                  ? (event) => {
+                      if ((event.target as HTMLElement).closest('button, a, input, select, [role="button"]')) return;
+                      onRowActivate(row);
+                    }
+                  : undefined
+              }
               onMouseEnter={() => onRowHover?.(row)}
               onMouseLeave={() => onRowHover?.(null)}
               onFocus={() => onRowHover?.(row)}

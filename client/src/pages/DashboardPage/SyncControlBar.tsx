@@ -12,6 +12,16 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '@client/src/components/ui/dialog';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@client/src/components/ui/alert-dialog';
 import DashboardDatePicker from '@/components/dashboard/DashboardDatePicker';
 import { Selector } from '@astryxdesign/core/Selector';
 import { Badge } from '@client/src/components/ui/badge';
@@ -117,6 +127,7 @@ const SyncControlBar = ({ onSyncSettled }: { onSyncSettled?: () => void }) => {
   const [plan, setPlan] = useState<LatestDaySyncPlan | null>(null);
   const [planLoading, setPlanLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState('');
+  const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stopPolling = useCallback(() => {
@@ -265,8 +276,8 @@ const SyncControlBar = ({ onSyncSettled }: { onSyncSettled?: () => void }) => {
   };
 
   const cancelSync = async () => {
-    if (!status || controlling || !window.confirm('取消后不会继续未完成步骤，已完成数据会保留。确定取消同步吗？'))
-      return;
+    if (!status || controlling) return;
+    setCancelConfirmOpen(false);
     setControlling(true);
     setErrorMsg('');
     try {
@@ -302,270 +313,284 @@ const SyncControlBar = ({ onSyncSettled }: { onSyncSettled?: () => void }) => {
           : plan
             ? `待补 ${plan.missingItems.length} 项`
             : '检查失败';
+  const planStatusTone =
+    mode === 'date_range'
+      ? 'neutral'
+      : planLoading
+        ? 'neutral'
+        : plan?.alreadySynced
+          ? 'positive'
+          : plan
+            ? 'warning'
+            : 'error';
 
   return (
-    <section data-ai-section-type="card-stat" className={SYNC_SURFACE_CLASS}>
+    <section data-ai-section-type="card-stat" className={SYNC_SURFACE_CLASS} aria-label="数据同步控制">
       <div className="sync-control-row">
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">同步模式</span>
-          <Selector
-            label="同步模式"
-            isLabelHidden
-            variant="ghost"
-            size="sm"
-            value={mode}
-            onChange={(value) => setMode(value as 'latest_day' | 'date_range')}
-            isDisabled={running}
-            options={[
-              { value: 'latest_day', label: '最新可用日期' },
-              { value: 'date_range', label: '指定日期回刷' },
-            ]}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">{mode === 'date_range' ? '回刷日期' : '同步日期'}</span>
-          {mode === 'date_range' ? (
-            <div className={running ? 'pointer-events-none opacity-50' : ''}>
-              <DashboardDatePicker
-                date={date}
-                onDateChange={setDate}
-                onValidityChange={setRangeValid}
-                isDisabled={running}
-                maxDate={yesterday}
-              />
-            </div>
-          ) : (
-            <div className="sync-date-value">
-              {plan ? plan.startDate === plan.endDate ? plan.endDate : `${plan.startDate} – ${plan.endDate}` : '—'}
-            </div>
-          )}
-        </div>
-        {mode === 'date_range' && (
-          <div className="flex flex-col gap-1.5">
-            <span className="text-xs text-muted-foreground">回刷数据集</span>
+        <div className="sync-control-fields">
+          <div className="sync-field">
+            <span className="sync-field-label">同步模式</span>
             <Selector
-              label="回刷数据集"
+              label="同步模式"
               isLabelHidden
               variant="ghost"
               size="sm"
-              value={dataset}
-              onChange={(value) => setDataset(value as SyncDataset)}
+              value={mode}
+              onChange={(value) => setMode(value as 'latest_day' | 'date_range')}
               isDisabled={running}
-              options={Object.entries(DATASET_LABELS).map(([value, label]) => ({ value, label }))}
+              options={[
+                { value: 'latest_day', label: '最新可用日期' },
+                { value: 'date_range', label: '指定日期回刷' },
+              ]}
             />
           </div>
-        )}
-        <div className="flex flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground">更新预检</span>
-          <div className="flex h-8 items-center gap-2 text-sm text-foreground">
-            <Badge variant="outline" className="rounded-full bg-gray-50">
+          <div className="sync-field">
+            <span className="sync-field-label">{mode === 'date_range' ? '回刷日期' : '同步日期'}</span>
+            {mode === 'date_range' ? (
+              <div className={running ? 'pointer-events-none opacity-50' : ''}>
+                <DashboardDatePicker
+                  date={date}
+                  onDateChange={setDate}
+                  onValidityChange={setRangeValid}
+                  isDisabled={running}
+                  maxDate={yesterday}
+                />
+              </div>
+            ) : (
+              <div className="sync-date-value">
+                {plan ? (plan.startDate === plan.endDate ? plan.endDate : `${plan.startDate} – ${plan.endDate}`) : '—'}
+              </div>
+            )}
+          </div>
+          {mode === 'date_range' && (
+            <div className="sync-field">
+              <span className="sync-field-label">回刷数据集</span>
+              <Selector
+                label="回刷数据集"
+                isLabelHidden
+                variant="ghost"
+                size="sm"
+                value={dataset}
+                onChange={(value) => setDataset(value as SyncDataset)}
+                isDisabled={running}
+                options={Object.entries(DATASET_LABELS).map(([value, label]) => ({ value, label }))}
+              />
+            </div>
+          )}
+          <div className="sync-field">
+            <span className="sync-field-label">更新预检</span>
+            <span className="sync-status-pill" data-tone={planStatusTone}>
+              <i aria-hidden="true" />
               {planStatusLabel}
-            </Badge>
-
+            </span>
           </div>
         </div>
         <div className="sync-control-actions">
-        <Button
-          variant="outline"
-          size="sm"
-          className={`${SYNC_PILL_CLASS} h-8 px-4`}
-          disabled={running || planLoading}
-          onClick={() => {
-            void refreshPlan();
-          }}
-        >
-          <RefreshCw className={`size-3.5 ${planLoading ? 'animate-spin' : ''}`} />
-          检查
-        </Button>
-        {isAdmin && status && (
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-8 rounded-full px-4"
+          <button
+            type="button"
+            className={SYNC_PILL_CLASS}
+            disabled={running || planLoading}
             onClick={() => {
-              trackSync(status);
-              openBackgroundTask(status.runId);
+              void refreshPlan();
             }}
           >
-            查看任务
-          </Button>
-        )}
-        {isAdmin && status && ['queued', 'running', 'pausing', 'paused'].includes(status.status) ? (
-          <div className="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              className={`${SYNC_PILL_CLASS} h-8 px-4`}
-              disabled={controlling || status.status === 'pausing'}
-              onClick={() => void controlSync()}
+            <RefreshCw className={`size-3.5 ${planLoading ? 'animate-spin' : ''}`} aria-hidden="true" />
+            检查
+          </button>
+          {isAdmin && status && (
+            <button
+              type="button"
+              className={SYNC_PILL_CLASS}
+              onClick={() => {
+                trackSync(status);
+                openBackgroundTask(status.runId);
+              }}
             >
-              {status.status === 'pausing'
-                ? '正在暂停…'
-                : controlling
-                  ? '处理中…'
-                  : status.status === 'paused'
-                    ? '继续同步'
-                    : '暂停同步'}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-8 rounded-full px-3 text-muted-foreground"
-              disabled={controlling}
-              onClick={() => void cancelSync()}
-            >
-              取消同步
-            </Button>
-          </div>
-        ) : !isAdmin && !accessLoading ? (
-          <span className="sync-readonly"><LockKeyhole size={14} />仅管理员可同步</span>
-        ) : (
-          <Dialog>
-            <DialogTrigger asChild>
-              <Button
-                data-ai-section-type="button"
-                size="sm"
-                className="h-8 rounded-full px-4 focus-visible:ring-2 focus-visible:ring-blue-600"
-                disabled={!canSync}
-                title={isAdmin ? undefined : '仅管理员可以同步数据'}
+              查看任务
+            </button>
+          )}
+          {isAdmin && status && ['queued', 'running', 'pausing', 'paused'].includes(status.status) ? (
+            <div className="sync-running-actions">
+              <button
+                type="button"
+                className={SYNC_PILL_CLASS}
+                disabled={controlling || status.status === 'pausing'}
+                onClick={() => void controlSync()}
               >
-                {running || accessLoading ? (
-                  <Loader2 className="size-3.5 animate-spin" />
-                ) : !isAdmin ? (
-                  <LockKeyhole className="size-3.5" />
-                ) : (
-                  <RefreshCw className="size-3.5" />
-                )}
-                {running
-                  ? '同步中'
-                  : accessLoading
-                    ? '检查权限'
-                    : isAdmin
-                      ? mode === 'date_range'
-                        ? '回刷所选日期'
-                        : '同步最新日期'
-                      : '仅管理员可同步'}
-              </Button>
-            </DialogTrigger>
-            <DialogContent className="sync-confirm-dialog" showCloseButton={false}>
-              <DialogHeader className="sync-confirm-header">
-                <DialogTitle>{mode === 'date_range' ? '确认回刷所选日期' : '确认拉取最新数据'}</DialogTitle>
-                <DialogDescription className="sync-confirm-description">
-                  按天查询并校验后更新：已有数据覆盖、缺失数据新增。查询或校验失败时保留该日原数据。
-                </DialogDescription>
-              </DialogHeader>
-              <div className="sync-confirm-summary">
-                <div className="sync-confirm-meta-row">
-                  <span>当前已有数据至</span>
-                  <strong>{plan?.latestStoredDate ?? '暂无可用日期'}</strong>
-                </div>
-                <div className="sync-confirm-meta-row">
-                  <span>本次拉取日期</span>
-                  <strong>{mode === 'date_range' ? date : plan ? `${plan.startDate} ~ ${plan.endDate}` : '-'}</strong>
-                </div>
-                <div className="sync-confirm-meta-row">
-                  <span>更新范围</span>
-                  <strong>全部端数据</strong>
-                </div>
-                <div className="sync-confirm-updates">
-                  <div className="sync-confirm-updates-label">本次待更新</div>
-                  <div className="sync-confirm-tags">
-                    {mode === 'date_range' ? (
-                      <Badge variant="outline" className="sync-confirm-tag">
-                        {DATASET_LABELS[dataset]}
-                      </Badge>
-                    ) : (
-                      plan?.missingItems.slice(0, 8).map((item) => (
-                        <Badge key={`${item.platform}-${item.sheet}`} variant="outline" className="sync-confirm-tag">
-                          {item.platform} · {SHEET_LABELS[item.sheet]}
+                {status.status === 'pausing'
+                  ? '正在暂停…'
+                  : controlling
+                    ? '处理中…'
+                    : status.status === 'paused'
+                      ? '继续同步'
+                      : '暂停同步'}
+              </button>
+              <button
+                type="button"
+                className="v62-button sync-cancel-button"
+                disabled={controlling}
+                onClick={() => setCancelConfirmOpen(true)}
+              >
+                取消同步
+              </button>
+            </div>
+          ) : !isAdmin && !accessLoading ? (
+            <span className="sync-readonly">
+              <LockKeyhole size={14} aria-hidden="true" />
+              仅管理员可同步
+            </span>
+          ) : (
+            <Dialog>
+              <DialogTrigger asChild>
+                <Button
+                  data-ai-section-type="button"
+                  size="sm"
+                  className="sync-primary-button"
+                  disabled={!canSync}
+                  title={isAdmin ? undefined : '仅管理员可以同步数据'}
+                >
+                  {running || accessLoading ? (
+                    <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  ) : !isAdmin ? (
+                    <LockKeyhole className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <RefreshCw className="size-3.5" aria-hidden="true" />
+                  )}
+                  {running
+                    ? '同步中'
+                    : accessLoading
+                      ? '检查权限'
+                      : isAdmin
+                        ? mode === 'date_range'
+                          ? '回刷所选日期'
+                          : '同步最新日期'
+                        : '仅管理员可同步'}
+                </Button>
+              </DialogTrigger>
+              <DialogContent className="sync-confirm-dialog" showCloseButton={false}>
+                <DialogHeader className="sync-confirm-header">
+                  <DialogTitle>{mode === 'date_range' ? '确认回刷所选日期' : '确认拉取最新数据'}</DialogTitle>
+                  <DialogDescription className="sync-confirm-description">
+                    按天查询并校验后更新：已有数据覆盖、缺失数据新增。查询或校验失败时保留该日原数据。
+                  </DialogDescription>
+                </DialogHeader>
+                <div className="sync-confirm-summary">
+                  <div className="sync-confirm-meta-row">
+                    <span>当前已有数据至</span>
+                    <strong>{plan?.latestStoredDate ?? '暂无可用日期'}</strong>
+                  </div>
+                  <div className="sync-confirm-meta-row">
+                    <span>本次拉取日期</span>
+                    <strong>{mode === 'date_range' ? date : plan ? `${plan.startDate} ~ ${plan.endDate}` : '-'}</strong>
+                  </div>
+                  <div className="sync-confirm-meta-row">
+                    <span>更新范围</span>
+                    <strong>全部端数据</strong>
+                  </div>
+                  <div className="sync-confirm-updates">
+                    <div className="sync-confirm-updates-label">本次待更新</div>
+                    <div className="sync-confirm-tags">
+                      {mode === 'date_range' ? (
+                        <Badge variant="outline" className="sync-confirm-tag">
+                          {DATASET_LABELS[dataset]}
                         </Badge>
-                      ))
-                    )}
-                    {mode !== 'date_range' && plan && plan.missingItems.length > 8 ? (
-                      <Badge variant="outline" className="sync-confirm-tag">
-                        +{plan.missingItems.length - 8}
-                      </Badge>
-                    ) : null}
+                      ) : (
+                        plan?.missingItems.slice(0, 8).map((item) => (
+                          <Badge key={`${item.platform}-${item.sheet}`} variant="outline" className="sync-confirm-tag">
+                            {item.platform} · {SHEET_LABELS[item.sheet]}
+                          </Badge>
+                        ))
+                      )}
+                      {mode !== 'date_range' && plan && plan.missingItems.length > 8 ? (
+                        <Badge variant="outline" className="sync-confirm-tag">
+                          +{plan.missingItems.length - 8}
+                        </Badge>
+                      ) : null}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <DialogFooter className="sync-confirm-footer">
-                <DialogClose asChild>
-                  <button type="button" className="sync-confirm-cancel">
-                    取消
-                  </button>
-                </DialogClose>
-                <DialogClose asChild>
-                  <button
-                    type="button"
-                    disabled={!canSync}
-                    className="sync-confirm-action"
-                    onClick={() => {
-                      void handleSync();
-                    }}
-                  >
-                    确认同步
-                  </button>
-                </DialogClose>
-              </DialogFooter>
-            </DialogContent>
-          </Dialog>
-        )}
+                <DialogFooter className="sync-confirm-footer">
+                  <DialogClose asChild>
+                    <button type="button" className="sync-confirm-cancel">
+                      取消
+                    </button>
+                  </DialogClose>
+                  <DialogClose asChild>
+                    <button
+                      type="button"
+                      disabled={!canSync}
+                      className="sync-confirm-action"
+                      onClick={() => {
+                        void handleSync();
+                      }}
+                    >
+                      确认同步
+                    </button>
+                  </DialogClose>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+          )}
         </div>
       </div>
-      {plan?.datasetDates && (
-        <details className="mt-3 text-xs text-muted-foreground">
-          <summary className="w-fit cursor-pointer rounded-md py-1 hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary">
-            各数据集更新日期
-          </summary>
-          <dl className="mt-2 grid gap-x-8 gap-y-2 sm:grid-cols-2 lg:grid-cols-3">
-            {plan.datasetDates.map((item) => {
-              const missingDates =
-                item.missingDates ??
-                (!item.latestDate || item.latestDate < yesterday ? [item.latestDate ?? yesterday] : []);
-              return (
-                <div
-                  key={item.dataset}
-                  className="flex items-center justify-between gap-3 border-b border-border/50 py-1.5"
-                >
-                  <dt>{DATASET_LABELS[item.dataset]}</dt>
-                  <dd className="tabular-nums text-right">
-                    {item.latestDate ?? '暂无数据'}
-                    {missingDates.length ? (
-                      <span className="ml-2 text-foreground">
-                        缺失 {missingDates.slice(0, 3).join('、')}
-                        {missingDates.length > 3 ? ` 等 ${missingDates.length} 天` : ''}
-                      </span>
-                    ) : (
-                      <span className="ml-2 text-primary">已更新</span>
-                    )}
-                  </dd>
-                </div>
-              );
-            })}
-          </dl>
-        </details>
+      {plan?.datasetDates && plan.datasetDates.length > 0 && (
+        <div className="sync-dataset-strip" role="region" aria-label="各数据集更新日期">
+          {plan.datasetDates.map((item) => {
+            const missingDates =
+              item.missingDates ??
+              (!item.latestDate || item.latestDate < yesterday ? [item.latestDate ?? yesterday] : []);
+            const missingTitle = missingDates.length
+              ? `缺失 ${missingDates.slice(0, 6).join('、')}${missingDates.length > 6 ? ` 等 ${missingDates.length} 天` : ''}`
+              : '已同步至最新可用日';
+            return (
+              <div key={item.dataset} className="sync-dataset-cell" title={missingTitle}>
+                <span className="sync-dataset-name">{DATASET_LABELS[item.dataset]}</span>
+                <strong className="sync-dataset-date">{item.latestDate ?? '暂无数据'}</strong>
+                <span className="sync-dataset-state" data-tone={missingDates.length ? 'missing' : 'fresh'}>
+                  <i aria-hidden="true" />
+                  {missingDates.length ? `缺失 ${missingDates.length} 天` : '已更新'}
+                </span>
+              </div>
+            );
+          })}
+        </div>
       )}
       {status?.status === 'pausing' && (
-        <p className="mt-3 text-xs text-muted-foreground" role="status">
+        <p className="sync-inline-note" role="status">
           当前步骤完成后暂停，已完成的数据会保留。
         </p>
       )}
       {status?.status === 'paused' && (
-        <p className="mt-3 text-xs text-muted-foreground" role="status">
+        <p className="sync-inline-note" role="status">
           同步已暂停，可从当前进度继续。
         </p>
       )}
       {status?.status === 'cancelled' && (
-        <p className="mt-3 text-xs text-muted-foreground" role="status">
+        <p className="sync-inline-note" role="status">
           同步已取消，已完成数据已保留。
         </p>
       )}
       {errorMsg && (
-        <p className="mt-3 text-xs text-destructive" role="alert">
+        <p className="sync-inline-note is-error" role="alert">
           {errorMsg}
         </p>
       )}
+      <AlertDialog open={cancelConfirmOpen} onOpenChange={setCancelConfirmOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>确认取消数据同步？</AlertDialogTitle>
+            <AlertDialogDescription>取消后不会继续未完成步骤，已完成的数据会保留。</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={controlling}>继续同步</AlertDialogCancel>
+            <AlertDialogAction asChild>
+              <Button type="button" variant="destructive" disabled={controlling} onClick={() => void cancelSync()}>
+                确认取消
+              </Button>
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </section>
   );
 };

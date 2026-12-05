@@ -74,32 +74,39 @@ export default function ChainDiagnostics({
   }, [mode, platform, deviceType, baseline, analysis, revision, retry, lifecycle, creationTier, countryTier]);
   const dimension =
     factorKey === 'subExposeRate' ? 'exposure' : factorKey === 'chainPaySuccessRate' ? payDimension : 'country';
+  const penetration = factorKey === 'paymentPenetration';
   const submission = factorKey === 'subSubmitRate';
   const paySuccess = factorKey === 'chainPaySuccessRate';
   const aov = factorKey === 'chainArppu';
-  const isRate = paySuccess || submission;
+  const isRate = paySuccess || submission || penetration;
   const dimensionLabel = dimension === 'channel' ? '渠道' : '国家层级';
-  const metricLabel = submission ? '付费墙提交率' : '提交支付率';
+  const metricLabel = penetration ? '主动付费渗透率' : submission ? '付费墙提交率' : '提交支付率';
+  const efficiencyLabel = penetration ? '渗透效率' : submission ? '提交效率' : '支付效率';
+  const structureLabel = penetration ? '活跃结构' : submission ? '曝光结构' : '提交结构';
   const title =
     dimension === 'exposure'
       ? '曝光原因'
       : dimension === 'channel'
         ? '支付渠道'
-        : submission
-          ? '提交转化 · 国家分层'
-          : paySuccess
-            ? '支付转化 · 国家分层'
-            : aov
-              ? '客单价 · 国家分层'
-              : '国家活跃人数';
+        : penetration
+          ? '主动付费渗透率 · 国家分层'
+          : submission
+            ? '提交转化 · 国家分层'
+            : paySuccess
+              ? '支付转化 · 国家分层'
+              : aov
+                ? '客单价 · 国家分层'
+                : '国家活跃人数';
   const rows =
     dimension === 'country'
       ? data?.countries || []
       : data?.breakdowns[dimension === 'exposure' ? 'EXPOSE_REASON' : 'SUBMIT_CHANNEL'] || [];
   const atom = (value: ChainFunnelMetrics) =>
-    paySuccess
-      ? { numerator: value.payUv, denominator: value.submitUv }
-      : { numerator: value.submitUv, denominator: value.exposeUv };
+    penetration
+      ? { numerator: value.payUv, denominator: value.activeUv }
+      : paySuccess
+        ? { numerator: value.payUv, denominator: value.submitUv }
+        : { numerator: value.submitUv, denominator: value.exposeUv };
   const parent = data?.totals;
   const result = parent
     ? isRate
@@ -141,15 +148,17 @@ export default function ChainDiagnostics({
       <PanelHeader
         title={title}
         info={
-          submission
-            ? '付费墙提交率 = 提交人数 / 曝光人数。按曝光人群的国家分布变化与各国家层级的提交效率拆分，影响单位为百分点。'
-            : paySuccess
-              ? `提交支付率 = 支付人数 / 提交人数。支付效率指各${dimensionLabel}内的提交支付率；提交结构指各${dimensionLabel}提交人数占全部提交人数的比例。将总体提交支付率变化拆分为支付效率变化与提交结构变化，不可比分组单列未归因影响。`
-              : aov
-                ? '客单价 = GMV / 支付 UV。各国家客单价变化不直接等于整体收入贡献。'
-                : dimension === 'exposure'
-                  ? '按触发原因拆分曝光 UV；同期人数变化不代表产品动作的因果效果。'
-                  : '按国家层级拆分活跃 UV，变化贡献度以活跃人数净变化为分母。'
+          penetration
+            ? '主动付费渗透率 = 主动付费人数 / 注册访问人数。按活跃人群的国家分布变化与各国家层级的渗透效率拆分，影响单位为百分点。'
+            : submission
+              ? '付费墙提交率 = 提交人数 / 曝光人数。按曝光人群的国家分布变化与各国家层级的提交效率拆分，影响单位为百分点。'
+              : paySuccess
+                ? `提交支付率 = 支付人数 / 提交人数。支付效率指各${dimensionLabel}内的提交支付率；提交结构指各${dimensionLabel}提交人数占全部提交人数的比例。将总体提交支付率变化拆分为支付效率变化与提交结构变化，不可比分组单列未归因影响。`
+                : aov
+                  ? '客单价 = GMV / 支付 UV。各国家客单价变化不直接等于整体收入贡献。'
+                  : dimension === 'exposure'
+                    ? '按触发原因拆分曝光 UV；同期人数变化不代表产品动作的因果效果。'
+                    : '按国家层级拆分活跃 UV，变化贡献度以活跃人数净变化为分母。'
         }
         titleTools={
           isRate && (
@@ -210,7 +219,7 @@ export default function ChainDiagnostics({
                   >
                     <b>{r.rate0 == null ? '—' : `${(r.rate0 * 100).toFixed(2)}%`}</b>
                     <small>
-                      {submission ? '曝光结构' : '提交结构'} {(r.w0 * 100).toFixed(2)}%
+                      {structureLabel} {(r.w0 * 100).toFixed(2)}%
                     </small>
                   </span>
                 ),
@@ -227,7 +236,7 @@ export default function ChainDiagnostics({
                   >
                     <b>{r.rate1 == null ? '—' : `${(r.rate1 * 100).toFixed(2)}%`}</b>
                     <small>
-                      {submission ? '曝光结构' : '提交结构'} {(r.w1 * 100).toFixed(2)}%
+                      {structureLabel} {(r.w1 * 100).toFixed(2)}%
                     </small>
                   </span>
                 ),
@@ -240,10 +249,10 @@ export default function ChainDiagnostics({
                 render: (r) => (
                   <span className="chain-channel-atom">
                     <span>
-                      {submission ? '提交效率' : '支付效率'} {(r.efficiency * 100).toFixed(2)}
+                      {efficiencyLabel} {(r.efficiency * 100).toFixed(2)}
                     </span>
                     <span>
-                      {submission ? '曝光结构' : '提交结构'} {(r.structure * 100).toFixed(2)}
+                      {structureLabel} {(r.structure * 100).toFixed(2)}
                     </span>
                     {Math.abs(r.unresolvedEffect) > 1e-10 && (
                       <span>未归因 {(r.unresolvedEffect * 100).toFixed(2)}</span>
@@ -253,11 +262,7 @@ export default function ChainDiagnostics({
               },
             ]}
           />
-          <RateConclusion
-            result={result}
-            metric={submission ? '付费墙提交率' : '提交支付率'}
-            dimension={dimensionLabel}
-          />
+          <RateConclusion result={result} metric={metricLabel} dimension={dimensionLabel} />
           <RateAnalysisDetails
             open={detailsOpen}
             onOpenChange={setDetailsOpen}

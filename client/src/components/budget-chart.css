@@ -3,7 +3,7 @@
   gap: var(--space-12);
   border: 0;
   border-radius: 0;
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-soft);
   background: var(--surface);
   box-shadow: none;
   color: var(--text-1);
@@ -94,6 +94,12 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: var(--fs-meta);
+}
+.budget-composition-legend .budget-legend-share {
+  margin-left: -2px;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
 }
 .budget-composition-tooltip {
   position: absolute;

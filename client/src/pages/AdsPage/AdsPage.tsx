@@ -360,6 +360,7 @@ export default function AdsPage() {
                 columns={[
                   {
                     key: 'label',
+                    weight: 1.35,
                     minWidth: 140,
                     header: '国家',
                     render: (r) => (
@@ -386,12 +387,14 @@ export default function AdsPage() {
                       </button>
                     ),
                   },
-                  { key: 'b', header: '基准周', numeric: true, render: (r) => countryFormat(r.b) },
-                  { key: 'v', header: '分析周', numeric: true, render: (r) => countryFormat(r.v) },
+                  { key: 'b', header: '基准周', numeric: true, weight: 1, minWidth: 96, render: (r) => countryFormat(r.b) },
+                  { key: 'v', header: '分析周', numeric: true, weight: 1, minWidth: 96, render: (r) => countryFormat(r.v) },
                   {
                     key: 'd',
                     header: '绝对变化',
                     numeric: true,
+                    weight: 1,
+                    minWidth: 96,
                     render: (r) => (
                       <span data-effect={r.d < 0 ? 'negative' : 'positive'}>
                         {r.d >= 0 ? '+' : '−'}
@@ -403,13 +406,15 @@ export default function AdsPage() {
                     key: 'change',
                     header: '较基准周',
                     numeric: true,
+                    weight: 0.95,
+                    minWidth: 96,
                     render: (r) => <DeltaBadge value={r.b !== 0 ? r.d / r.b : null} />,
                   },
                   {
                     key: 'contribution',
                     header: '变化贡献度',
                     numeric: true,
-                    minWidth: 184,
+                    width: 172,
                     render: (r) =>
                       r.id === 'total' ? (
                         totalChange === 0 ? (

@@ -14,17 +14,19 @@ export function DivergingBar({
   label?: string;
 }) {
   const negative = effect != null && effect < 0;
+  const tone = effect == null || effect === 0 ? 'neutral' : negative ? 'negative' : 'positive';
   const width =
     value == null || !Number.isFinite(value) || scaleMax <= 0 ? 0 : Math.min(1, Math.abs(value) / scaleMax) * 50;
   return (
-    <div className="sys-diverging" data-variant={variant}>
+    <div className="sys-diverging" data-variant={variant} data-tone={tone}>
       <span className="sys-diverging-track" aria-hidden="true">
         <i
           style={{ width: `${width}%`, left: negative ? undefined : '50%', right: negative ? '50%' : undefined }}
-          data-tone={effect == null || effect === 0 ? 'neutral' : negative ? 'negative' : 'positive'}
+          data-side={negative ? 'left' : 'right'}
+          data-tone={tone}
         />
       </span>
-      <b>{label ?? share(value)}</b>
+      <b data-tone={tone}>{label ?? share(value)}</b>
     </div>
   );
 }

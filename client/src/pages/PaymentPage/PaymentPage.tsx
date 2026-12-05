@@ -59,8 +59,8 @@ export default function PaymentPage() {
             )}
             <PlatformSelect value={platform} onChange={(value) => update({ platform: value })} />
             <RefreshButton loading={loading || coverageLoading} onRefresh={() => { setLoading(true); setRefresh(value => value + 1); }} label="刷新付费类型" />
-            <Link className="v62-button" to="/report">
-              <WorkbenchIcon name="文件夹" />
+            <Link className="v62-button" to={`/report?platform=${platform === 'all' ? 'web' : platform}`}>
+              <WorkbenchIcon name="file-chart" />
               诊断报告
             </Link>
           </>

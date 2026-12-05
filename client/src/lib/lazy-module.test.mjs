@@ -46,6 +46,7 @@ for (const message of [
   'error loading dynamically imported module: /a.js',
   'Unable to preload CSS for /a.css',
   'Loading chunk 6 failed.',
+  "The requested module '/src/components/v62/trend-data.ts' does not provide an export named 'chainTrendBuckets'",
 ]) {
   test(`recognizes browser module error: ${message}`, () => assert.ok(isChunkLoadError(new TypeError(message))));
 }

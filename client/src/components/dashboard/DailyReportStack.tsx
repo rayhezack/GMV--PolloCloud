@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { FileText, RefreshCw } from 'lucide-react';
 import { getReportHistory } from '@/api/report';
 import { useOutletContext } from 'react-router-dom';
 import { openBackgroundTask } from '@/lib/background-task';
@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import type { DailyDiagnosisStatus, DashboardPlatform } from '@shared/api.interface';
 import { completedDailyDiagnosisScopes } from '@/lib/daily-diagnosis-scope';
-import { DocumentStack } from '@/components/bencho/DocumentStack';
 import './daily-report-stack.css';
 
 import DailyReportContent from './DailyReportContent';
@@ -112,10 +111,31 @@ export default function DailyReportStack({ platform, platforms, period, refreshT
     } catch (cause) { setErrors(current => ({ ...current, [scope]: cause instanceof Error ? cause.message : '提交失败' })); }
     finally { setSubmitting(false); }
   };
+  const reportDate = weekly ? weekEnd : period;
+  const shortReportDate = reportDate ? reportDate.slice(5).replace('-', '/') : '';
+  const summaryText = papers.length ? `${papers.length} 份报告 · 点击阅读` : label;
   return <Sheet open={open} onOpenChange={setOpen}>
-    <DocumentStack title={title} date={weekly ? weekEnd : period} emptyLabel={label} coverRef={coverRef}
-      documents={papers.map(scope => ({ id: scope, title: `${platformLabels[scope]} · ${title}`, ariaLabel: `打开${platformLabels[scope]} ${weekly ? weekEnd : period} ${title}` }))}
-      onOpen={id => { setSelected(id as DashboardPlatform); setOpen(true); }} onEmptyClick={() => setOpen(true)} />
+    <button
+      ref={coverRef}
+      type="button"
+      className="home-report-open"
+      aria-label={`${title} ${shortReportDate}，${summaryText}`}
+      onClick={() => {
+        if (papers.length) setSelected(papers.at(-1)!);
+        setOpen(true);
+      }}
+    >
+      <span className="home-report-icon" aria-hidden="true">
+        <FileText size={15} />
+      </span>
+      <span className="home-report-copy">
+        <span className="home-report-heading">
+          <strong>{title}</strong>
+          {shortReportDate && <time dateTime={reportDate}>{shortReportDate}</time>}
+        </span>
+        <small>{summaryText}</small>
+      </span>
+    </button>
     {!weekly && canManage && <div className="daily-report-tasks">
       {scopes.map(scope => {
         const item = statuses[scope];

@@ -1,10 +1,9 @@
 import { Tooltip } from '@astryxdesign/core/Tooltip';
 import { RefreshButton } from '@/components/system/RefreshButton';
 import './home.css';
-import { PageHeader, PanelState, Modal } from '@/components/system';
-import { day } from '@shared/format';
-import { useCallback, useEffect, useMemo, useState, useRef } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { PageHeader, PanelState } from '@/components/system';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useSearchParams } from 'react-router-dom';
 import { RevenueStructureDialog } from '@/components/dashboard/AnalysisWidgets';
 import type {
   DashboardGmvAnomalyResponse,
@@ -25,6 +24,8 @@ import { count, rate } from '@shared/format';
 import { revenueBuckets, shiftDay } from '@/components/v62/trend-data';
 import PlatformSelect from '@/components/v62/PlatformSelect';
 import ActiveProcess from '@/components/v62/ActiveProcess';
+import { PulseCompanion } from '@/components/v62/PulseCompanion';
+import type { PulseAttrMode, PulseSpecialistId } from '@/components/v62/pulse-squad';
 import { BudgetChart } from '@/components/budget-chart';
 import { paymentComposition } from '@shared/home-attribution';
 
@@ -48,6 +49,7 @@ const validDate = (value: string | null): value is string =>
   );
 
 export default function OverviewPage() {
+  const location = useLocation();
   const [params, setParams] = useSearchParams();
   const platform: DashboardPlatform = ['all', 'web', 'app'].includes(params.get('platform') || '')
     ? (params.get('platform') as DashboardPlatform)
@@ -63,18 +65,18 @@ export default function OverviewPage() {
     ? (params.get('granularity') as 'day' | 'week' | 'month')
     : 'day';
 
-  const rowsScope = useRef('');
   const [rows, setRows] = useState<OverviewTrendPoint[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
+  const [attrMode, setAttrMode] = useState<PulseAttrMode>('payment');
   const {
     coverage,
     loading: coverageLoading,
     error: coverageError,
   } = useDataCoverage('pay_type', platform, deviceType, revision);
   const [structureMetric, setStructureMetric] = useState<GmvAnomalyMetric | null>(null);
-  const [expandedMetric, setExpandedMetric] = useState<HomeMetric | null>(null);
+  const [alertsOpen, setAlertsOpen] = useState(false);
   const [orders, setOrders] = useState<Partial<Record<HomeMetric, boolean>>>({});
   const [monitor, setMonitor] = useState<DashboardGmvAnomalyResponse | null>(null);
   const update = useCallback(
@@ -116,9 +118,6 @@ export default function OverviewPage() {
     let live = true;
     setLoading(true);
     setError('');
-    const scope = [platform, deviceType, readStart, endDate].join('|');
-    if (rowsScope.current !== scope) setRows([]);
-    rowsScope.current = scope;
     void getDashboardOverview({
       view: 'cards',
       includeRenewal: 'true',
@@ -152,6 +151,7 @@ export default function OverviewPage() {
   const current = rows.find((row) => row.period === selectedDay);
   const composition = useMemo(() => paymentComposition(current), [current]);
   const previous = selectedDay ? rows.find((row) => row.period === shiftDay(selectedDay, -7)) : undefined;
+  const previousDay = selectedDay ? rows.find((row) => row.period === shiftDay(selectedDay, -1)) : undefined;
   const selectedMetric = metrics.find((item) => item.key === metric)!;
   const buckets = useMemo(
     () => homeBuckets(rows, metric, Boolean(orders[metric]), startDate, endDate, granularity),
@@ -167,6 +167,42 @@ export default function OverviewPage() {
         focusWindow: undefined,
       }),
     [update],
+  );
+  const handleSelectMetric = useCallback(
+    (key: HomeMetric) => {
+      update({ metric: key });
+      if (key === 'activeGmv') setAttrMode('chain');
+      else if (key === 'renewalGmv' || key === 'renewalRate') setAttrMode('renewal');
+      else setAttrMode('payment');
+    },
+    [update],
+  );
+  const handleSelectSpecialist = useCallback(
+    (specialist: PulseSpecialistId) => {
+      const anomalyList = deviceType ? [] : [...(monitor?.anomalyDates ?? [])].sort();
+      if (specialist === 'cloud') {
+        update({ metric: 'totalGmv' });
+        setAttrMode('payment');
+        if (anomalyList.includes(selectedDay) && endDate && !anomalyList.includes(endDate)) {
+          selectDay(endDate);
+        }
+      } else if (specialist === 'bean') {
+        update({ metric: 'activeGmv' });
+        setAttrMode('chain');
+      } else if (specialist === 'clover') {
+        update({ metric: 'renewalRate' });
+        setAttrMode('renewal');
+      } else if (specialist === 'drop') {
+        update({ metric: 'totalGmv' });
+        setAttrMode('payment');
+        if (anomalyList.length) {
+          const latestAnom = anomalyList.at(-1)!;
+          const prevAnom = anomalyList.length > 1 ? anomalyList.at(-2)! : latestAnom;
+          selectDay(selectedDay === latestAnom ? prevAnom : latestAnom);
+        }
+      }
+    },
+    [deviceType, endDate, monitor?.anomalyDates, selectDay, selectedDay, update],
   );
   const financialMetric = metric === 'renewalRate' ? 'renewalGmv' : metric;
   const selectedTitle = orders[metric]
@@ -184,23 +220,21 @@ export default function OverviewPage() {
       orders={orders}
       onOrders={(key) => {
         setOrders((old) => ({ ...old, [key]: !old[key] }));
-        update({ metric: key });
+        handleSelectMetric(key);
       }}
-      onSelect={(key) => update({ metric: key })}
+      onSelect={handleSelectMetric}
       onStructure={setStructureMetric}
-      onExpand={setExpandedMetric}
       loading={loading && !rows.length}
       error={error}
       onRetry={() => setRevision((v) => v + 1)}
     />
   );
-  const header = (freshness?: React.ReactNode) => (
+  const header = () => (
     <>
       <PageHeader
         title="GMV 趋势"
         tools={
           <>
-            {freshness}
             {coverage && startDate && endDate && (
               <DateRangePicker
                 selectedRange={{ startDate, endDate }}
@@ -256,36 +290,66 @@ export default function OverviewPage() {
           />
         </>
       ) : (
-        <DailyActivityRail
-          renderHeader={header}
-          platform={platform}
-          deviceType={deviceType}
-          refreshToken={revision}
-          selectedDay={selectedDay}
-          onSelectedDayChange={selectDay}
-          trendWindow={{ startDate, endDate }}
-          calendarWindow={calendarWindow}
-          calendarRows={rows}
-          onMonitoringChange={(value) => setMonitor(deviceType ? null : value)}
-          renderProcess={(state) => (
-            <ActiveProcess
-              {...state}
-              alerts={deviceType ? [] : state.alerts}
-              date={selectedDay}
-              platform={platform}
-              deviceType={deviceType}
-              metric={financialMetric}
-              refreshToken={revision}
-              currentPoint={current}
-              baselinePoint={previous}
-            />
-          )}
-        >
+        <>
+          <PulseCompanion
+            selectedDay={selectedDay}
+            latestDay={visibleDays.at(-1)?.period || endDate}
+            platform={platform}
+            deviceType={deviceType}
+            metric={metric}
+            attrMode={attrMode}
+            current={current}
+            previous={previous}
+            previousDay={previousDay}
+            alerts={deviceType ? [] : (monitor?.alerts ?? [])}
+            anomalyDates={deviceType ? [] : (monitor?.anomalyDates ?? [])}
+            composition={composition?.items}
+            loading={loading}
+            search={location.search}
+            onSelectDay={selectDay}
+            onSelectSpecialist={handleSelectSpecialist}
+            monitorAvailable={Boolean(
+              !deviceType &&
+                monitor?.latestDay &&
+                monitor.latestDay === selectedDay &&
+                (!monitor.monitoredPlatforms || monitor.monitoredPlatforms.includes(platform)),
+            )}
+            onOpenEvidence={() => setAlertsOpen(true)}
+          />
+          <DailyActivityRail
+            renderHeader={header}
+            platform={platform}
+            deviceType={deviceType}
+            refreshToken={revision}
+            selectedDay={selectedDay}
+            onSelectedDayChange={selectDay}
+            trendWindow={{ startDate, endDate }}
+            calendarWindow={calendarWindow}
+            calendarRows={rows}
+            onMonitoringChange={(value) => setMonitor(deviceType ? null : value)}
+            alertsOpen={alertsOpen}
+            onAlertsOpenChange={setAlertsOpen}
+            renderProcess={(state) => (
+              <ActiveProcess
+                {...state}
+                alerts={deviceType ? [] : state.alerts}
+                date={selectedDay}
+                platform={platform}
+                deviceType={deviceType}
+                metric={financialMetric}
+                refreshToken={revision}
+                currentPoint={current}
+                baselinePoint={previous}
+                mode={attrMode}
+                onModeChange={setAttrMode}
+              />
+            )}
+          >
           <div className="home-trend-stack">
             {metric === 'renewalRate' || orders[metric] ? (
               <FinanceOverviewAreaChart
                 title={selectedTitle}
-                plotHeight={380}
+                plotHeight={310}
                 showSummary={false}
                 unit={metric === 'renewalRate' ? 'rate' : 'count'}
                 unitLabel={metric === 'renewalRate' ? '%' : '订单当量'}
@@ -298,7 +362,7 @@ export default function OverviewPage() {
               />
             ) : (
               <RevenueTrend
-                plotHeight={380}
+                plotHeight={310}
                 compact
                 cashFlow
                 title={selectedTitle}
@@ -336,36 +400,8 @@ export default function OverviewPage() {
             )}
           </div>
         </DailyActivityRail>
+        </>
       )}
-      <Modal
-        open={expandedMetric != null}
-        onOpenChange={(open) => {
-          if (!open) setExpandedMetric(null);
-        }}
-        title={`${metrics.find((m) => m.key === expandedMetric)?.label || ''}趋势`}
-        width={920}
-      >
-        {expandedMetric && (
-          <FinanceOverviewAreaChart
-            title={metrics.find((m) => m.key === expandedMetric)!.label}
-            plotHeight={340}
-            showSummary={false}
-            unit={expandedMetric === 'renewalRate' ? 'rate' : orders[expandedMetric] ? 'count' : 'currency'}
-            buckets={homeBuckets(
-              rows,
-              expandedMetric,
-              Boolean(orders[expandedMetric]),
-              startDate,
-              endDate,
-              granularity,
-            )}
-            selectedDay={selectedDay}
-            onSelect={selectDay}
-            granularity={granularity}
-            onGranularityChange={(value) => update({ granularity: value })}
-          />
-        )}
-      </Modal>
       <RevenueStructureDialog
         metric={structureMetric}
         items={[]}

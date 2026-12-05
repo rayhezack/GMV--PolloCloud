@@ -21,7 +21,7 @@ type Props = {
   rows: OverviewTrendPoint[];
   selected: string;
   onSelect: (date: string) => void;
-  actions: Set<string>;
+  actions?: Set<string>;
   actionCounts?: Map<string, number>;
   anomalies: Set<string>;
   start: string;
@@ -34,16 +34,12 @@ export default function GmvCalendar({
   rows,
   selected,
   onSelect,
-  actions,
-  actionCounts,
   anomalies,
   start,
   end,
   latest,
-  actionsStatus = 'ready',
 }: Props) {
   const [measure, setMeasure] = useState<'gmv' | 'orders'>('gmv');
-  const [dismissedPreview, setDismissedPreview] = useState<string | null>(null);
   const metricLabel = measure === 'orders' ? '订单量' : '大盘 GMV';
   const formatValue = measure === 'orders' ? count : money;
   const refs = useRef(new Map<string, HTMLButtonElement>());
@@ -68,7 +64,7 @@ export default function GmvCalendar({
         title={measure === 'orders' ? '订单量日历' : 'GMV 日历'}
         unit={range(start, [end, latest || end].sort()[0])}
         inlineUnit
-        info="一格代表一个有数据的日期，每列为自然周，每行为周一至周日，不展示未来日期的占位格。按所选指标每日数值着色，历史缺失日期留空、不补零。红圈表示异动；悬浮或键盘聚焦查看当日数据与产品动作。同期动作不代表变化原因。方向键选日。"
+        info="一格代表一个有数据的日期，每列为自然周，每行为周一至周日，不展示未来日期的占位格。按所选指标每日数值着色，历史缺失日期留空、不补零。红圈表示异动；悬浮或键盘聚焦查看当日数据。方向键选日。"
         tools={
           <div className="gmv-calendar-tools">
             {peak && (
@@ -124,9 +120,8 @@ export default function GmvCalendar({
             const value = values.get(date),
               before = values.get(shiftDay(date, -7));
             if (value == null || !Number.isFinite(value)) return null;
-            const change = before != null && before !== 0 ? value / before - 1 : null,
-              count = actionCounts?.get(date) ?? (actions.has(date) ? 1 : 0);
-            const description = `${day(date)} · ${formatValue(value)} · 较上周同日 ${changePct(change)}${anomalies.has(date) ? ' · 异动' : ''}${count ? ` · 产品动作 ${count} 条` : ''}`;
+            const change = before != null && before !== 0 ? value / before - 1 : null;
+            const description = `${day(date)} · ${formatValue(value)} · 较上周同日 ${changePct(change)}${anomalies.has(date) ? ' · 异动' : ''}`;
             const detail = (
               <div className="gmv-day-preview">
                 <header>
@@ -149,21 +144,6 @@ export default function GmvCalendar({
                   </span>
                   <b>{changePct(change)}</b>
                 </div>
-                <footer>
-                  {actionsStatus === 'ready' ? (
-                    <button
-                      type="button"
-                      className="gmv-preview-actions"
-                      aria-label={`查看 ${date} 的产品动作（${count} 条）`}
-                      onClick={() => {
-                        setDismissedPreview(date);
-                        onSelect(date);
-                      }}
-                    >
-                      产品动作 {count} 条 · 点击查看
-                    </button>
-                  ) : actionsStatus === 'loading' ? '正在读取产品动作' : '产品动作暂不可用'}
-                </footer>
               </div>
             );
             return (
@@ -174,7 +154,6 @@ export default function GmvCalendar({
                 focusTrigger="always"
                 placement="above"
                 hideDelay={120}
-                isOpen={dismissedPreview === date ? false : undefined}
               >
                 <button
                   ref={(el) => {
@@ -192,12 +171,11 @@ export default function GmvCalendar({
                   data-date={date}
                   data-selected={date === selected}
                   data-anomaly={anomalies.has(date)}
+                  data-peak={peak?.date === date || undefined}
                   aria-pressed={date === selected}
                   aria-label={description}
                   tabIndex={date === current ? 0 : -1}
                   onClick={() => onSelect(date)}
-                  onPointerEnter={() => setDismissedPreview(null)}
-                  onFocus={() => setDismissedPreview(null)}
                   onKeyDown={(event) => {
                     const steps: Record<string, number> = { ArrowUp: -1, ArrowDown: 1, ArrowLeft: -7, ArrowRight: 7 };
                     if (!(event.key in steps) && !['Home', 'End'].includes(event.key)) return;

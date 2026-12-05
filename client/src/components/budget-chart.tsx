@@ -58,7 +58,6 @@ export function BudgetChart({ title, date, total, segments, className }: BudgetC
           <h2>{title}</h2>
           <time dateTime={date}>{date.slice(5).replace('-', '/')}</time>
         </div>
-        <strong>{money(total)}</strong>
       </header>
       <div className="budget-composition-plot">
         <svg
@@ -112,29 +111,35 @@ export function BudgetChart({ title, date, total, segments, className }: BudgetC
         <p className="budget-composition-empty">{total === 0 ? '当日 GMV 为零' : '包含负向金额，悬浮图例查看构成'}</p>
       )}
       <ul className="budget-composition-legend" onPointerLeave={() => setInspected(null)}>
-        {segments.map((segment) => (
-          <li key={segment.id}>
-            <button
-              type="button"
-              data-active={active?.id === segment.id || undefined}
-              aria-label={`${segment.label}，${money(segment.amount)}，占比${total > 0 ? rate(segment.amount / total) : '不可计算'}`}
-              aria-describedby={active?.id === segment.id ? tooltipId : undefined}
-              onPointerEnter={() => setInspected(segment.id)}
-              onFocus={() => setInspected(segment.id)}
-              onBlur={() => setInspected(null)}
-              onClick={() => setInspected(segment.id)}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.preventDefault();
-                  setInspected(null);
-                }
-              }}
-            >
-              <i style={{ background: segment.color }} aria-hidden="true" />
-              <span>{segment.label}</span>
-            </button>
-          </li>
-        ))}
+        {segments.map((segment, index) => {
+          const showShare = stackable && total > 0 && index < 3 && segment.id !== '未分类差额';
+          return (
+            <li key={segment.id}>
+              <button
+                type="button"
+                data-active={active?.id === segment.id || undefined}
+                aria-label={`${segment.label}，${money(segment.amount)}，占比${total > 0 ? rate(segment.amount / total) : '不可计算'}`}
+                aria-describedby={active?.id === segment.id ? tooltipId : undefined}
+                onPointerEnter={() => setInspected(segment.id)}
+                onFocus={() => setInspected(segment.id)}
+                onBlur={() => setInspected(null)}
+                onClick={() => setInspected(segment.id)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault();
+                    setInspected(null);
+                  }
+                }}
+              >
+                <i style={{ background: segment.color }} aria-hidden="true" />
+                <span>{segment.label}</span>
+                {showShare && (
+                  <small className="budget-legend-share">{Math.round((segment.amount / total) * 100)}%</small>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </ChartCard>
   );

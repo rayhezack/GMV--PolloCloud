@@ -8,8 +8,8 @@ import { ErrorBoundary } from 'react-error-boundary';
 import { isChunkLoadError } from './lib/lazy-module';
 
 
-import RoutesComponent from './app.tsx';
 import './index.css';
+import RoutesComponent from './app.tsx';
 
 
 

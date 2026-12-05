@@ -41,9 +41,19 @@
     },
     "shadows": [
       {
+        "name": "shadow-sheet",
+        "value": "0 0 0 1px rgb(15 23 42 / 0.055), 0 2px 8px -2px rgb(15 23 42 / 0.03), 0 18px 40px -18px rgb(15 23 42 / 0.075)",
+        "purpose": "白色整版与 Pollo Pulse 顶部简报条克制微抬升。"
+      },
+      {
+        "name": "shadow-pill",
+        "value": "0 0 0 1px rgb(15 23 42 / 0.06), 0 1.5px 4px rgb(15 23 42 / 0.045)",
+        "purpose": "待命队友展开态与轻操作胶囊。"
+      },
+      {
         "name": "shadow-floating",
-        "value": "0 12px 40px rgb(13 37 61 / 0.12)",
-        "purpose": "只用于浮层。"
+        "value": "0 14px 40px rgb(15 23 42 / 0.14)",
+        "purpose": "浮层、弹窗与数据提示框。"
       }
     ],
     "motion": [

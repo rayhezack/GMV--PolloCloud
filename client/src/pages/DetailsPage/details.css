@@ -1,7 +1,10 @@
 .details-dataset-bar {
-  padding: var(--space-16) var(--space-24);
-  border-bottom: 1px solid var(--line);
-  overflow: auto;
+  padding: var(--space-12) var(--space-24) 0;
+  border-bottom: 1px solid var(--line-soft);
+  overflow-x: auto;
+}
+.details-hero-card .details-dataset-bar {
+  border-bottom: 0;
 }
 .details-dataset-bar .v62-segment {
   width: max-content;
@@ -27,7 +30,7 @@
   white-space: nowrap;
 }
 .details-table-panel .sys-sort {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-4);
   white-space: nowrap;
@@ -46,7 +49,7 @@
   gap: var(--space-16);
   padding-top: var(--space-16);
   margin-top: var(--space-16);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-soft);
   color: var(--text-2);
   font-size: var(--fs-meta);
   font-variant-numeric: tabular-nums;
@@ -57,19 +60,46 @@
   gap: var(--space-8);
 }
 
-.details-search {
+.details-search-wrap {
+  position: relative;
   width: 280px;
   max-width: 100%;
+}
+.details-search {
+  width: 100%;
   height: 36px;
-  padding: var(--space-8) var(--space-12);
+  padding: var(--space-8) var(--space-32) var(--space-8) var(--space-16);
   border: 0;
-  border-radius: var(--radius-element);
+  border-radius: var(--radius-full);
   background: var(--surface-sunken);
   color: var(--text-1);
   font: inherit;
+  transition: background-color 140ms ease;
+}
+.details-search-clear {
+  position: absolute;
+  right: var(--space-4);
+  top: 50%;
+  transform: translateY(-50%);
+  width: 28px;
+  height: 28px;
+  display: inline-grid;
+  place-items: center;
+  border: 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.details-search-clear:hover {
+  background: var(--selected);
+  color: var(--text-1);
+}
+.details-search:hover {
+  background: var(--selected);
 }
 .dashboard-shell.v62-shell .details-search:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
   background: var(--selected);
 }

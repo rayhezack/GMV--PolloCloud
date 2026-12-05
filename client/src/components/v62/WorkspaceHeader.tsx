@@ -37,7 +37,16 @@ export function WorkspaceHeader({
   const still =
     typeof window !== 'undefined' && Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
   const arrival = useSearchSpring(open ? 100 : 0, still, 20);
-  const results = DASHBOARD_VIEWS.filter((view) => view.label.toLowerCase().includes(query.trim().toLowerCase()));
+  const searchablePages = [
+    ...DASHBOARD_VIEWS.map((view) => ({
+      id: view.id,
+      label: view.label,
+      icon: view.icon,
+      to: dashboardHref(view.id, search),
+    })),
+    { id: 'permissions', label: '账号与权限', icon: 'shield-check' as const, to: '/permissions' },
+  ];
+  const results = searchablePages.filter((page) => page.label.toLowerCase().includes(query.trim().toLowerCase()));
   const activities = useActivities();
   const unread = activities.length;
   useEffect(() => {
@@ -103,7 +112,7 @@ export function WorkspaceHeader({
             onActivate={() => setOpen(true)}
             onChange={(value) => {
               setQuery(value);
-              setOpen(true);
+              if (value.trim()) setOpen(true);
             }}
           />
         </div>
@@ -172,15 +181,15 @@ export function WorkspaceHeader({
           />
           <div className="v62-search-results">
             {!results.length && <p className="v62-search-empty">未找到匹配页面</p>}
-            {results.map((view) => (
+            {results.map((page) => (
               <Link
                 className="v62-search-result"
-                key={view.id}
-                to={dashboardHref(view.id, search)}
+                key={page.id}
+                to={page.to}
                 onClick={() => setOpen(false)}
               >
-                <WorkbenchIcon name={view.icon} />
-                {view.label}
+                <WorkbenchIcon name={page.icon} />
+                {page.label}
               </Link>
             ))}
           </div>

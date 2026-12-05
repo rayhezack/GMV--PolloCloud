@@ -269,7 +269,7 @@ export async function getDailyDiagnosis(env: Env, platform: DashboardPlatform, p
   const latest = (await rows<Job>(env,'SELECT * FROM daily_diagnosis_jobs WHERE platform=? AND period=? AND input_hash=? ORDER BY created_at DESC,rowid DESC LIMIT 1',platform,state.period,state.input_hash))[0];
   const report = !taskOnly && state.current_report_id ? (await rows<Job>(env,'SELECT * FROM daily_diagnosis_jobs WHERE run_id=?',state.current_report_id))[0] : undefined;
   const status: DailyDiagnosisStatus = {platform,period:state.period,baseline:state.baseline, status:state.status,
-    error:state.error||(latest?.status!=='superseded'?latest?.error:null)||monitor.last_error||undefined,updatedAt:state.updated_at,
+    error:state.error||(latest?.status!=='superseded'?latest?.error:null)||monitor?.last_error||undefined,updatedAt:state.updated_at,
     task: latest && latest.status !== 'superseded' ? dailyTask(latest) : undefined,
     report:report?.markdown?{runId:report.run_id,platform,periodStart:report.baseline,periodEnd:report.period,markdown:await readContent(env,report.markdown),modelUsed:report.model,degraded:false,generatedAt:report.finished_at!}:undefined};
   return detection ? reconcileDailyDiagnosis(status, JSON.parse(state.signals || '[]'), detection) : status;

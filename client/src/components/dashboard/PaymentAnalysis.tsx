@@ -746,15 +746,15 @@ export default function PaymentAnalysis({
       className="payment-sort"
       aria-label={`${label}，${sort.key === key ? (sort.descending ? '降序' : '升序') : '排序'}`}
     >
-      {label}
+      <span>{label}</span>
       {sort.key === key ? (
         sort.descending ? (
-          <ArrowDown size={12} />
+          <ArrowDown size={12} className="payment-sort-icon" aria-hidden="true" />
         ) : (
-          <ArrowUp size={12} />
+          <ArrowUp size={12} className="payment-sort-icon" aria-hidden="true" />
         )
       ) : !modelTable ? (
-        <ArrowUpDown size={12} />
+        <ArrowUpDown size={12} className="payment-sort-icon is-idle" aria-hidden="true" />
       ) : null}
     </button>
   );
@@ -863,16 +863,28 @@ export default function PaymentAnalysis({
               icon: (['chart-pie', 'blocks', 'cpu', 'workflow'] as const)[index],
             }))}
           />
-          {mode === 'NONE' && <div className="payment-metric-switch"><PaymentMetricSwitch value={measure} onChange={(value) => { update({ paymentMetric: value }); setPage(0); }} /></div>}
-          <Selector
-            label="收入范围"
-            isLabelHidden
-            variant="ghost"
-            size="sm"
-            value={scope}
-            options={revenueScopes}
-            onChange={(value) => update({ income: value })}
-          />
+          <div className="payment-toolbar-end">
+            {mode === 'NONE' && (
+              <div className="payment-metric-switch">
+                <PaymentMetricSwitch
+                  value={measure}
+                  onChange={(value) => {
+                    update({ paymentMetric: value });
+                    setPage(0);
+                  }}
+                />
+              </div>
+            )}
+            <Selector
+              label="收入范围"
+              isLabelHidden
+              variant="ghost"
+              size="sm"
+              value={scope}
+              options={revenueScopes}
+              onChange={(value) => update({ income: value })}
+            />
+          </div>
         </div>
         <TabsContent key={mode} value={mode} className="payment-bento-content">
           {loading ? (
@@ -1070,7 +1082,11 @@ export default function PaymentAnalysis({
                     selectedRowId={focusRow?.key}
                     rows={[
                       { ...tableView.total, key: 'total', id: 'total', kind: 'total' as const },
-                      ...shown.map((row) => ({ ...row, id: row.key, kind: 'row' as const })),
+                      ...shown.map((row) => ({
+                        ...row,
+                        id: row.key,
+                        kind: 'row' as const,
+                      })),
                     ]}
                     stickyFirst
                     onRowHover={(row) => setHighlight(row?.kind === 'row' ? row.key : null)}
@@ -1081,7 +1097,7 @@ export default function PaymentAnalysis({
                         minWidth: modelTable ? 200 : 180,
                         render: (r) =>
                           r.kind === 'total' ? (
-                            '合计'
+                            <span className="payment-total-entity">合计</span>
                           ) : (
                             <button
                               type="button"
@@ -1106,7 +1122,7 @@ export default function PaymentAnalysis({
                                 />
                               )}
                               <span className="payment-entity-label">{entityLabel(r.key)}</span>
-                              {!modelTable && <ChevronRight size={13} />}
+                              <ChevronRight size={13} className="payment-entity-arrow" aria-hidden="true" />
                             </button>
                           ),
                       },
@@ -1114,42 +1130,47 @@ export default function PaymentAnalysis({
                         key: 'gmv',
                         header: header(`${tableDay ? '分析日' : '分析周日均'}${measureLabel}`, 'gmv'),
                         numeric: true,
-                        minWidth: modelTable ? 120 : 130,
-                        render: (r) => valueText(r.gmv),
+                        minWidth: modelTable ? 128 : 132,
+                        render: (r) => <span className="payment-primary-cell">{valueText(r.gmv)}</span>,
                       },
                       {
                         key: 'baseline',
                         header: header(`${tableDay ? '基准日' : '基准周日均'}${measureLabel}`, 'baseline'),
                         numeric: true,
-                        minWidth: modelTable ? 120 : 130,
+                        minWidth: modelTable ? 128 : 132,
                         render: (r) => <span className="payment-muted-cell">{valueText(r.baseline)}</span>,
                       },
                       {
                         key: 'change',
                         header: header('变化', 'change'),
                         numeric: true,
-                        minWidth: modelTable ? 110 : 120,
-                        render: (r) => signedValueText(r.change),
+                        minWidth: modelTable ? 104 : 120,
+                        render: (r) => (
+                          <span
+                            className="payment-change-cell"
+                            data-tone={r.change > 0 ? 'positive' : r.change < 0 ? 'negative' : 'neutral'}
+                          >
+                            {signedValueText(r.change)}
+                          </span>
+                        ),
                       },
                       {
                         key: 'changeRate',
                         header: tableDay ? '较上周同日' : '较基准周',
                         numeric: true,
-                        minWidth: modelTable ? 96 : 100,
-                        render: (r) => (modelTable ? share(r.changeRate) : <DeltaBadge value={r.changeRate} />),
+                        minWidth: modelTable ? 88 : 100,
+                        render: (r) => <DeltaBadge value={r.changeRate} />,
                       },
                       {
                         key: 'contribution',
                         header: header('贡献度', 'contribution'),
                         numeric: true,
-                        minWidth: modelTable ? 156 : 184,
+                        minWidth: modelTable ? 128 : 144,
                         render: (r) =>
                           r.kind === 'total' ? (
-                            tableView.total.change !== 0 ? (
-                              '100%'
-                            ) : (
-                              '—'
-                            )
+                            <span className="payment-total-share">
+                              {tableView.total.change !== 0 ? '100%' : '—'}
+                            </span>
                           ) : (
                             <DivergingBar value={r.contribution} effect={r.change} scaleMax={contributionScale} />
                           ),
@@ -1160,7 +1181,7 @@ export default function PaymentAnalysis({
                               key: 'cost',
                               header: header('模型成本变化', 'cost'),
                               numeric: true,
-                              minWidth: 104,
+                              minWidth: 112,
                               render: (r: PaymentEntity & { kind?: string }) => (
                                 <span
                                   title={`基准期 ${r.baselineCost == null ? '—' : money(r.baselineCost)}；分析期 ${r.cost == null ? '—' : money(r.cost)}`}
@@ -1178,7 +1199,7 @@ export default function PaymentAnalysis({
                                 </span>
                               ),
                               numeric: true,
-                              minWidth: 104,
+                              minWidth: 122,
                               render: (r: PaymentEntity & { kind?: string }) => (
                                 <span
                                   title={`成本 / GMV 相对变化；基准期 ${percent(r.baselineCost != null && r.baseline !== 0 ? r.baselineCost / r.baseline : null)}；分析期 ${percent(r.costRatio)}`}
@@ -1200,32 +1221,35 @@ export default function PaymentAnalysis({
                 </CardContent>
                 <div className="payment-table-footer">
                   <span>
-                    {filtered.length ? visiblePage * PAGE_SIZE + 1 : 0}–
-                    {Math.min((visiblePage + 1) * PAGE_SIZE, filtered.length)} / {filtered.length}
+                    {pageCount <= 1
+                      ? `共 ${filtered.length} 项`
+                      : `${filtered.length ? visiblePage * PAGE_SIZE + 1 : 0}–${Math.min((visiblePage + 1) * PAGE_SIZE, filtered.length)} / ${filtered.length}`}
                   </span>
-                  <div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={visiblePage === 0}
-                      onClick={() => setPage(visiblePage - 1)}
-                      aria-label="上一页"
-                    >
-                      <ChevronLeft size={15} />
-                    </Button>
-                    <span>
-                      {visiblePage + 1} / {pageCount}
-                    </span>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      disabled={visiblePage >= pageCount - 1}
-                      onClick={() => setPage(visiblePage + 1)}
-                      aria-label="下一页"
-                    >
-                      <ChevronRight size={15} />
-                    </Button>
-                  </div>
+                  {pageCount > 1 && (
+                    <div>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={visiblePage === 0}
+                        onClick={() => setPage(visiblePage - 1)}
+                        aria-label="上一页"
+                      >
+                        <ChevronLeft size={15} />
+                      </Button>
+                      <span>
+                        {visiblePage + 1} / {pageCount}
+                      </span>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        disabled={visiblePage >= pageCount - 1}
+                        onClick={() => setPage(visiblePage + 1)}
+                        aria-label="下一页"
+                      >
+                        <ChevronRight size={15} />
+                      </Button>
+                    </div>
+                  )}
                 </div>
               </Card>
               <PaymentShareDialog

@@ -26,6 +26,7 @@ export function remoteD1DevProxy() {
     },
     configureServer(server) {
       const database = local ? localDatabase(snapshotPath) : null;
+      let hasDailyDiagnosisTables;
       if (local) {
         server.config.logger.info(`本地只读数据：${window.startDate} ~ ${window.endDate}`);
         server.httpServer?.once('close', () => database.close());
@@ -34,7 +35,8 @@ export function remoteD1DevProxy() {
       if (local) server.watcher.add(manifestPath);
       server.watcher.on('change', (file) => {
         if (local && path.resolve(file) === manifestPath) void server.restart();
-        if (file.includes('/worker/') || file.includes('/server/modules/maxcompute/')) workerPromise = undefined;
+        if (file.includes('/worker/') || file.includes('/shared/') || file.includes('/server/modules/maxcompute/'))
+          workerPromise = undefined;
       });
       const loadWorker = () => {
         workerPromise ??= server.ssrLoadModule(path.resolve('worker/index.ts'));
@@ -64,6 +66,23 @@ export function remoteD1DevProxy() {
           response.end(JSON.stringify({ error: '本地开发代理仅支持读取 Pollo DA 数据' }));
           return;
         }
+        if (local && url.pathname === '/api/daily-diagnosis') {
+          if (hasDailyDiagnosisTables === undefined) {
+            hasDailyDiagnosisTables = await database
+              .prepare("SELECT name FROM sqlite_master WHERE type='table' AND name='daily_diagnosis_state'")
+              .first('name')
+              .then(Boolean)
+              .catch(() => false);
+          }
+          if (!hasDailyDiagnosisTables) {
+            const platform = url.searchParams.get('platform') || 'all';
+            const period = url.searchParams.get('period') || '';
+            response.statusCode = 200;
+            response.setHeader('content-type', 'application/json; charset=utf-8');
+            response.end(JSON.stringify({ platform, period, baseline: '', status: 'waiting', updatedAt: '' }));
+            return;
+          }
+        }
 
         try {
           // Imported advertising and renewal history have their own coverage, independent of
@@ -88,6 +107,24 @@ export function remoteD1DevProxy() {
             { DB: database },
             { waitUntil: (promise) => void promise.catch(() => undefined) },
           );
+          if (
+            local &&
+            url.pathname === '/api/dashboard/data-coverage' &&
+            url.searchParams.get('dataset') !== 'ads' &&
+            url.searchParams.get('dataset') !== 'renewal' &&
+            workerResponse.ok
+          ) {
+            const payload = await workerResponse.json();
+            if (payload?.endDate && payload.endDate > window.endDate) {
+              payload.endDate = window.endDate;
+            } else if (payload?.data?.endDate && payload.data.endDate > window.endDate) {
+              payload.data.endDate = window.endDate;
+            }
+            response.statusCode = workerResponse.status;
+            response.setHeader('content-type', 'application/json; charset=utf-8');
+            response.end(JSON.stringify(payload));
+            return;
+          }
           await writeResponse(response, workerResponse);
         } catch (error) {
           response.statusCode = 500;

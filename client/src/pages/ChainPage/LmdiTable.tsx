@@ -1,8 +1,18 @@
-import { type ChainComparison, type ChainFactor, contributionScales } from '@shared/chain-comparison';
+import { useEffect, useState } from 'react';
+import {
+  contributionScales,
+  type ChainComparison,
+  type ChainFactor,
+} from '@shared/chain-comparison';
+import {
+  PAYMENT_PENETRATION_CHILD_KEYS,
+  PAYMENT_PENETRATION_KEY,
+  paymentPenetrationFactor,
+} from '@shared/chain-penetration';
 import { chainFactorValue, preciseFactorValue } from '@shared/chain-accounting';
 import { metricValue, metricChange, signedMoney } from '@shared/format';
 import { DataTable, DivergingBar, InfoTip, PanelHeader, PeriodHeading } from '@/components/system';
-import { Table2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Table2 } from 'lucide-react';
 
 type Props = {
   data: ChainComparison;
@@ -10,10 +20,51 @@ type Props = {
   onChoose: (key: string) => void;
   onExport: () => void;
 };
+type LmdiRow = {
+  id: string;
+  kind: 'total' | 'child' | 'residual';
+  label: string;
+  unit: ChainFactor['unit'];
+  baseline: number | null;
+  current: number | null;
+  effect: number | null;
+  contribution: number | null;
+  isPenetrationParent?: boolean;
+  subFactor?: boolean;
+};
 export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
   const { mode, chainType } = data.comparison;
-  const scales = contributionScales(data, factor?.key || '');
-  const roots = [
+  const [penetrationExpanded, setPenetrationExpanded] = useState(true);
+  const childKeys = new Set<string>(PAYMENT_PENETRATION_CHILD_KEYS);
+  useEffect(() => {
+    if (factor?.key && childKeys.has(factor.key)) setPenetrationExpanded(true);
+  }, [factor?.key]);
+  const penetration =
+    chainType === 'active' ? (data.penetration ?? paymentPenetrationFactor(data.factors, data.total?.delta)) : null;
+  const scales = contributionScales({ ...data, penetration: penetration ?? undefined }, factor?.key || '');
+  const rootScale = Math.max(scales.root, Math.abs(penetration?.contribution ?? 0));
+  const factorRows: LmdiRow[] =
+    chainType === 'active' && penetration
+      ? data.factors.flatMap<LmdiRow>((f) => {
+          if (f.key === PAYMENT_PENETRATION_CHILD_KEYS[0]) {
+            const parentRow: LmdiRow = {
+              ...penetration,
+              id: PAYMENT_PENETRATION_KEY,
+              kind: 'child',
+              isPenetrationParent: true,
+            };
+            if (!penetrationExpanded) return [parentRow];
+            const subRows: LmdiRow[] = PAYMENT_PENETRATION_CHILD_KEYS.flatMap((key) => {
+              const item = data.factors.find((entry) => entry.key === key);
+              return item ? [{ ...item, id: item.key, kind: 'child', subFactor: true }] : [];
+            });
+            return [parentRow, ...subRows];
+          }
+          if (childKeys.has(f.key)) return [];
+          return [{ ...f, id: f.key, kind: 'child' }];
+        })
+      : data.factors.map((f) => ({ ...f, id: f.key, kind: 'child' as const }));
+  const roots: LmdiRow[] = [
     {
       id: 'total',
       kind: 'total' as const,
@@ -29,7 +80,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
       effect: data.total!.delta,
       contribution: data.total!.delta === 0 ? null : 1,
     },
-    ...data.factors.map((f) => ({ ...f, id: f.key, kind: 'child' as const })),
+    ...factorRows,
     ...(data.residual
       ? [
           {
@@ -44,9 +95,9 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
   ];
   const explanation = (
     <>
-      主动付费：DAU × 付费墙曝光率 × 付费墙提交率 × 提交支付率 × 客单价。自动续订：到期用户数 × 续订率 ×
-      续订客单价。贡献度 = 因子 GMV 贡献 ÷ 当前所选链路 GMV 的有符号净变化，各因子合计100%；
-      链路净变化为零时显示—。未归因差额仅用于核对链路与支付结果的覆盖情况，不参与拆解和贡献度计算。
+      主动付费：DAU × 主动付费渗透率（= 付费墙曝光率 × 付费墙提交率 × 提交支付率）× 客单价。主动付费渗透率汇总三项子率的
+      GMV 贡献与贡献度，不与子项重复累计。自动续订：到期用户数 × 续订率 × 续订客单价。贡献度 = 因子 GMV 贡献 ÷ 当前所选链路
+      GMV 的有符号净变化，各基础因子合计100%；链路净变化为零时显示—。未归因差额仅用于核对链路与支付结果的覆盖情况，不参与拆解和贡献度计算。
       周比较按相同业务日取日均。点击过程指标查看对应趋势。
     </>
   );
@@ -67,12 +118,41 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
         columns={[
           {
             key: 'label',
-            minWidth: 136,
+            minWidth: 152,
             header: '过程指标',
             render: (r) =>
-              r.kind === 'child' ? (
+              r.isPenetrationParent ? (
+                <span className="chain-factor-group">
+                  <button
+                    type="button"
+                    className="chain-factor-toggle"
+                    aria-label={penetrationExpanded ? '收起主动付费渗透率子项' : '展开主动付费渗透率子项'}
+                    aria-expanded={penetrationExpanded}
+                    onClick={() => setPenetrationExpanded((open) => !open)}
+                  >
+                    {penetrationExpanded ? (
+                      <ChevronDown size={14} aria-hidden="true" />
+                    ) : (
+                      <ChevronRight size={14} aria-hidden="true" />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="chain-factor chain-factor-summary"
+                    data-selected={r.id === factor?.key}
+                    aria-pressed={r.id === factor?.key}
+                    onClick={() => onChoose(r.id)}
+                  >
+                    {r.label}
+                  </button>
+                  <InfoTip label="主动付费渗透率拆解口径">
+                    主动付费 UV ÷ 注册访问 UV = 付费墙曝光率 × 付费墙提交率 × 提交支付率。GMV 贡献与贡献度为三项子率之和，不与子项重复累计。
+                  </InfoTip>
+                </span>
+              ) : r.kind === 'child' ? (
                 <button
-                  className="chain-factor"
+                  type="button"
+                  className={r.subFactor ? 'chain-factor chain-factor-sub' : 'chain-factor'}
                   data-selected={r.id === factor?.key}
                   aria-pressed={r.id === factor?.key}
                   onClick={() => onChoose(r.id)}
@@ -95,7 +175,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
             key: 'baseline',
             header: <PeriodHeading label="基准期" dates={data.dates.baseline} mode={mode} />,
             numeric: true,
-            minWidth: 80,
+            minWidth: 74,
             render: (r) => (
               <span title={preciseFactorValue(r.baseline)}>
                 {r.kind === 'child' ? chainFactorValue(r.baseline, r.unit, mode) : metricValue(r.baseline, r.unit)}
@@ -106,7 +186,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
             key: 'current',
             header: <PeriodHeading label="分析期" dates={data.dates.analysis} mode={mode} />,
             numeric: true,
-            minWidth: 80,
+            minWidth: 74,
             render: (r) => (
               <span title={preciseFactorValue(r.current)}>
                 {r.kind === 'child' ? chainFactorValue(r.current, r.unit, mode) : metricValue(r.current, r.unit)}
@@ -117,14 +197,14 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
             key: 'change',
             header: '变化',
             numeric: true,
-            minWidth: 80,
+            minWidth: 76,
             render: (r) => (r.kind === 'residual' ? '—' : metricChange(r.baseline, r.current, r.unit)),
           },
           {
             key: 'effect',
             header: 'GMV 贡献',
             numeric: true,
-            minWidth: 80,
+            minWidth: 76,
             render: (r) => (
               <span
                 data-effect={
@@ -147,7 +227,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
               <span>
                 贡献度
                 <InfoTip label="贡献度合计口径">
-                  分母为当前所选链路GMV净变化，各因子贡献度合计100%。未归因差额只反映覆盖，不参与计算。显示舍入可能有尾差，可打开明细核对完整精度。
+                  分母为当前所选链路GMV净变化，各基础因子贡献度合计100%；主动付费渗透率为三项子率之和，不重复累计。未归因差额只反映覆盖，不参与计算。显示舍入可能有尾差，可打开明细核对完整精度。
                 </InfoTip>
               </span>
             ),
@@ -162,7 +242,7 @@ export default function LmdiTable({ data, factor, onChoose, onExport }: Props) {
                 <DivergingBar
                   effect={r.effect}
                   value={r.contribution}
-                  scaleMax={scales.root}
+                  scaleMax={rootScale}
                   variant="root"
                 />
               ),

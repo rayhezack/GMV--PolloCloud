@@ -1,7 +1,8 @@
 import { Skeleton } from '@astryxdesign/core/Skeleton';
-import { EmptyState } from '@astryxdesign/core/EmptyState';
 import { Badge } from '@astryxdesign/core/Badge';
 import { Button } from '@astryxdesign/core/Button';
+import { PulseBotGlyph } from '../v62/PulseCompanion';
+
 /** <PanelState state="loading"/>; <PanelState state="partial" days={5}/> */
 export function PanelState({
   state,
@@ -25,15 +26,24 @@ export function PanelState({
         </div>
       </div>
     );
+  const isError = state === 'error';
   return (
-    <div className="sys-panel-state" role={state === 'error' ? 'alert' : 'status'}>
-      <EmptyState
-        isCompact
-        title={reason ?? (state === 'error' ? '数据读取失败' : '该日期无数据')}
-        actions={
-          state === 'error' && onRetry ? <Button label="重试" variant="secondary" onClick={onRetry} /> : undefined
-        }
-      />
+    <div className="sys-panel-state" data-state={state} role={isError ? 'alert' : 'status'}>
+      <div className="sys-empty-card" data-tone={isError ? 'error' : 'empty'}>
+        <span className="sys-empty-glyph" aria-hidden="true">
+          <PulseBotGlyph
+            specialist={isError ? 'drop' : 'cloud'}
+            mood={isError ? 'care' : 'happy'}
+            className="sys-empty-bot-svg"
+          />
+        </span>
+        <strong className="sys-empty-title">{reason ?? (isError ? '数据读取失败' : '该日期无数据')}</strong>
+        {isError && onRetry && (
+          <div className="sys-empty-actions">
+            <Button label="重试" variant="secondary" onClick={onRetry} />
+          </div>
+        )}
+      </div>
     </div>
   );
 }

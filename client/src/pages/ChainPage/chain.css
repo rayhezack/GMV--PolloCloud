@@ -76,14 +76,14 @@
 .chain-page .sys-data-table th {
   height: 36px;
   color: var(--text-2);
-  background: var(--surface);
 }
 .chain-page .sys-table-cell {
   padding: var(--space-12) 0;
   white-space: nowrap;
 }
 .chain-page .sys-data-table tr:has([data-kind='total']) td {
-  background: var(--surface-sunken);
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
 }
 .chain-page .sys-data-table tr:has([data-kind='residual']) td {
   background: var(--surface-sunken);
@@ -100,14 +100,60 @@
   color: var(--text-1);
   font: inherit;
   cursor: pointer;
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: var(--space-8);
   min-height: 24px;
   text-align: left;
+  padding: 0;
 }
 .chain-factor > span {
   color: var(--text-2);
+}
+.chain-factor-group {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-4);
+  margin-left: -18px;
+}
+.chain-factor-toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-element);
+  background: transparent;
+  color: var(--text-2);
+  cursor: pointer;
+  flex: none;
+}
+.chain-factor-toggle:hover {
+  background: var(--selected);
+  color: var(--text-1);
+}
+.chain-factor-summary {
+  font-weight: 500;
+  color: var(--text-1);
+}
+.chain-factor-sub {
+  position: relative;
+  padding-left: var(--space-16);
+  color: var(--text-2);
+}
+.chain-factor-sub::before {
+  content: '';
+  position: absolute;
+  left: 4px;
+  top: 2px;
+  bottom: 2px;
+  width: 1px;
+  background: var(--line);
+}
+.chain-factor[data-selected='true'] {
+  color: var(--accent);
+  font-weight: 600;
 }
 .chain-page [data-effect='positive'] {
   color: var(--positive);
@@ -183,12 +229,16 @@
 .chain-empty-tools {
   padding: var(--space-16) var(--space-24);
 }
-@media (max-width: 1100px) {
+@media (max-width: 1120px) {
   .chain-page .sys-page-tools {
     gap: var(--space-8);
   }
   .chain-workspace {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .chain-page .chain-evidence {
+    border-left: 0;
+    border-top: 1px solid var(--line-soft);
   }
   .chain-date-tools {
     flex-wrap: wrap;
@@ -250,7 +300,7 @@
   width: 200px;
   padding: var(--space-12);
   background: var(--surface);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--shadow-floating);
   border-radius: var(--radius-element);
 }
 .chain-finance-summary {
@@ -375,11 +425,12 @@
   margin-top: var(--space-12);
 }
 .chain-scope-toolbar {
-  padding: var(--space-16) var(--space-24) 0;
+  padding: var(--space-12) var(--space-24) 0;
+  border-bottom: 1px solid var(--line-soft);
 }
 .chain-populations {
   padding: var(--space-16) var(--space-24);
-  border-bottom: 1px solid var(--line);
+  border-bottom: 0;
 }
 .chain-population-tools {
   display: inline-flex;
@@ -422,8 +473,8 @@
 }
 
 .chain-day-picker:focus-visible {
-  outline: none !important;
-  box-shadow: none !important;
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
   background: var(--selected);
 }
 
@@ -444,30 +495,47 @@
   white-space: nowrap;
 }
 
-/* Decomposition and trend share a row; the diagnosis uses the whole next row. */
+/* Continuous pure-white workspace: LMDI table + Factor trend side by side, diagnosis below. */
 .chain-page .chain-workspace {
   background: var(--surface);
   gap: 0;
+  border-top: 1px solid var(--line-soft);
   align-items: stretch;
 }
-.chain-page .chain-evidence {
-  background: var(--surface);
-  border-left: 1px solid var(--line);
+.chain-page .chain-lmdi-panel {
+  min-width: 0;
+  padding: var(--space-24);
+  background: transparent;
   border-radius: 0;
+  box-shadow: none;
+}
+.chain-page .chain-evidence {
+  min-width: 0;
+  background: transparent;
+  border-left: 1px solid var(--line-soft);
+  border-radius: 0;
+  box-shadow: none;
 }
 .chain-evidence > .chain-finance-chart {
   border-bottom: 0;
+  padding: var(--space-24);
 }
 .chain-workspace > .v62-diagnostics {
   grid-column: 1 / -1;
-  border-top: 1px solid var(--line);
+  border: 0;
+  border-top: 1px solid var(--line-soft);
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
   padding: var(--space-24);
   display: grid;
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   column-gap: var(--space-24);
   align-items: start;
 }
-.chain-workspace > .v62-diagnostics > .sys-panel-header {
+.chain-workspace > .v62-diagnostics > .sys-panel-header,
+.chain-workspace > .v62-diagnostics > .sys-panel-state,
+.chain-workspace > .v62-diagnostics > .sys-panel-loading {
   grid-column: 1 / -1;
 }
 .chain-workspace > .v62-diagnostics > .sys-data-table {

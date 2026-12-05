@@ -71,7 +71,8 @@
   background: var(--surface);
 }
 .operational-page table.ops-feature-table thead tr th {
-  background: var(--surface-sunken);
+  background: var(--canvas);
+  border-bottom: 0;
 }
 .ops-feature-table th {
   font-weight: 500;
@@ -85,7 +86,7 @@
 .ops-feature-table thead tr:first-child th {
   font-size: var(--fs-meta);
   text-align: center;
-  background: var(--surface-sunken);
+  background: var(--canvas);
 }
 .ops-feature-table tbody th {
   position: sticky;
@@ -121,7 +122,7 @@
 .ops-summary-reading {
   padding: var(--space-24);
   background: var(--surface-sunken);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-element);
   line-height: 1.65;
   font-size: var(--fs-body);
 }

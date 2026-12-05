@@ -1,6 +1,11 @@
 import { renewalTotalsRows } from '../shared/renewal-source.ts';
 import { chainDriverEffects, lmdiDriverEffects, type ChainFactors } from './chain-attribution.ts';
-import { compareChainGroupKeys, LIFECYCLE_ORDER } from '../shared/chain-comparison.ts';
+import {
+  compareChainGroupKeys,
+  LIFECYCLE_ORDER,
+  PAYMENT_PENETRATION_CHILD_KEYS,
+  PAYMENT_PENETRATION_KEY,
+} from '../shared/chain-comparison.ts';
 import type { ChainComparisonParams, ChainComparison, ChainFactor, ChainGroup } from '../shared/chain-comparison.ts';
 type Row = Record<string, unknown>;
 type Query = (sql: string, ...binds: string[]) => Promise<Row[]>;
@@ -33,6 +38,23 @@ const divide = (a: number | null, b: number | null) => (a != null && b != null &
 const share = (effect: number | null, delta: number) => (effect == null || delta === 0 ? null : effect / delta);
 const lifecycleOf = (row: Row) =>
   ['NEW', 'OLD'].includes(String(row.user_lifecycle)) ? String(row.user_lifecycle) : 'UNKNOWN';
+function factorAtoms(rows: Row[], type: 'active' | 'renewal'): Record<string, number | null> {
+  if (type === 'renewal') {
+    const totals = renewalTotalsRows(rows);
+    return {
+      expireUserCnt: sum(totals, 'expire_user_cnt'),
+      renewUserCnt: sum(totals, 'renew_user_cnt'),
+      renewAmountUsd: sum(totals, 'renew_amount_usd'),
+    };
+  }
+  return {
+    activeUv: sum(rows, 'active_uv'),
+    exposeUv: sum(rows, 'paywall_expose_uv'),
+    submitUv: sum(rows, 'paywall_submit_uv'),
+    payUv: sum(rows, 'pay_uv'),
+    gmvUsd: sum(rows, 'gmv_usd'),
+  };
+}
 function factorValues(rows: Row[], days: number, type: 'active' | 'renewal'): Record<string, number | null> {
   if (type === 'renewal') {
     rows = renewalTotalsRows(rows);
@@ -52,10 +74,33 @@ function factorValues(rows: Row[], days: number, type: 'active' | 'renewal'): Re
     gmv = sum(rows, 'gmv_usd');
   return {
     activeUv: active == null ? null : active / days,
+    paymentPenetration: divide(pay, active),
     subExposeRate: divide(expose, active),
     subSubmitRate: divide(submit, expose),
     chainPaySuccessRate: divide(pay, submit),
     chainArppu: divide(gmv, pay),
+  };
+}
+function penetrationSummary(
+  previous: Row[],
+  current: Row[],
+  factors: ChainFactor[],
+  denominator: number,
+): ChainFactor {
+  const baseline = divide(sum(previous, 'pay_uv'), sum(previous, 'active_uv'));
+  const after = divide(sum(current, 'pay_uv'), sum(current, 'active_uv'));
+  const children = PAYMENT_PENETRATION_CHILD_KEYS.map((key) => factors.find((item) => item.key === key));
+  const effect = children.every((item) => item?.effect != null && Number.isFinite(item.effect))
+    ? children.reduce((acc, item) => acc + item!.effect!, 0)
+    : null;
+  return {
+    key: PAYMENT_PENETRATION_KEY,
+    label: '主动付费渗透率',
+    unit: 'rate',
+    baseline,
+    current: after,
+    effect,
+    contribution: share(effect, denominator),
   };
 }
 function decompose(
@@ -68,9 +113,9 @@ function decompose(
   const before = factorValues(previous, days, type),
     after = factorValues(current, days, type);
   const definitions = type === 'active' ? activeDefinitions : renewalDefinitions;
-  const valid = [...Object.values(before), ...Object.values(after)].every(
-    (value) => value != null && Number.isFinite(value) && value >= 0,
-  );
+  const valid = definitions
+    .flatMap(([key]) => [before[key], after[key]])
+    .every((value) => value != null && Number.isFinite(value) && value >= 0);
   const effects = !valid
     ? null
     : type === 'active'
@@ -263,6 +308,7 @@ export function buildChainComparison(
     .map((key) => {
       const p = previous.filter((row) => groupKey(row) === key),
         c = current.filter((row) => groupKey(row) === key);
+      const groupFactors = decompose(p, c, days, params.chainType, total.delta);
       return {
         key,
         label: key
@@ -276,7 +322,8 @@ export function buildChainComparison(
           .join(' × '),
         baseline: (sum(p, gmvField) ?? 0) / days,
         current: (sum(c, gmvField) ?? 0) / days,
-        factors: decompose(p, c, days, params.chainType, total.delta),
+        factors: groupFactors,
+        ...(params.chainType === 'active' ? { penetration: penetrationSummary(p, c, groupFactors, total.delta) } : {}),
       };
     });
   const creationGroups = makeGroups(creationGroupKey, (part) => tierNames[part] || '');
@@ -287,13 +334,11 @@ export function buildChainComparison(
   const groups = params.populationDimension === 'country' ? countryGroups : creationGroups;
   const trend = [...new Set(source.map((row) => String(row.period)))].sort().map((date) => {
     const rows = source.filter((row) => row.period === date);
+    const validRows = platforms.every((platform) => rows.some((row) => row.platform === platform)) ? rows : [];
     return {
       date,
-      values: factorValues(
-        platforms.every((platform) => rows.some((row) => row.platform === platform)) ? rows : [],
-        1,
-        params.chainType,
-      ),
+      values: factorValues(validRows, 1, params.chainType),
+      atoms: factorAtoms(validRows, params.chainType),
     };
   });
   const lifecycleKey = lifecycleOf;
@@ -310,15 +355,19 @@ export function buildChainComparison(
           .map((key) => {
             const p = previous.filter((row) => lifecycleKey(row) === key),
               c = current.filter((row) => lifecycleKey(row) === key);
+            const groupFactors = decompose(p, c, days, params.chainType, total.delta);
             return {
               key,
               label: ({ NEW: '新用户', OLD: '老用户', UNKNOWN: '未知' } as Record<string, string>)[key] || key,
               baseline: (sum(p, gmvField) ?? 0) / days,
               current: (sum(c, gmvField) ?? 0) / days,
-              factors: decompose(p, c, days, params.chainType, total.delta),
+              factors: groupFactors,
+              penetration: penetrationSummary(p, c, groupFactors, total.delta),
             };
           })
       : [];
+  const penetration =
+    params.chainType === 'active' ? penetrationSummary(previous, current, factors, total.delta) : undefined;
   return {
     ready: true,
     source: sourceName,
@@ -328,6 +377,7 @@ export function buildChainComparison(
     paymentTotal,
     residual,
     factors,
+    ...(penetration ? { penetration } : {}),
     groups,
     lifecycleGroups,
     countryGroups,

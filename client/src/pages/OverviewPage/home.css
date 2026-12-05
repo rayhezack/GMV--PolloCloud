@@ -1,4 +1,10 @@
 /* WP3: one white sheet, restrained chart hierarchy, compact attribution rail. */
+[data-page='gmv-trend'].v62-sheet-page {
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
 .v62-workspace-header .v62-header-actions {
   margin-left: auto;
 }
@@ -27,6 +33,7 @@
 }
 [data-page='gmv-trend'] .home-kpi-node .action-node-content {
   padding: 0;
+  height: 100%;
 }
 [data-page='gmv-trend'] .home-kpi-node .sys-kpi {
   padding: 0;
@@ -52,6 +59,22 @@
   justify-content: space-between;
   align-items: center;
   gap: var(--space-8);
+}
+[data-page='gmv-trend'] .home-source-header .v62-segment {
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+}
+[data-page='gmv-trend'] .home-source-header .v62-segment button {
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-full);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+}
+[data-page='gmv-trend'] .home-source-header .v62-segment .v62-segment-thumb {
+  background: var(--surface);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-pill);
 }
 [data-page='gmv-trend'] .home-source-context {
   display: flex;
@@ -184,6 +207,21 @@
   min-width: 64px;
   text-align: right;
 }
+.home-income-chart .income-expand-sources {
+  display: flex;
+  justify-content: space-between;
+  width: 100%;
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-element);
+  padding: var(--space-4) 0;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  cursor: pointer;
+}
+.home-income-chart .income-expand-sources:hover {
+  background: var(--selected);
+}
 [data-page='gmv-trend'] .home-source-links {
   display: flex;
   flex-wrap: wrap;
@@ -242,38 +280,14 @@
 [data-page='gmv-trend'] .gmv-calendar .sys-panel-header {
   display: block;
 }
-[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date] {
-  width: 100%;
-  min-height: 0;
-  height: 24px;
-  padding: 0;
-  border-radius: var(--radius-element);
-  position: relative;
-  display: grid;
-  place-items: center;
-  background: var(--cell-color, var(--surface-sunken));
-  border: 0;
-  box-shadow: none;
-  overflow: hidden;
-}
-[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date]:hover {
-  filter: brightness(0.97);
-}
-[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date][data-selected='true'] {
-  box-shadow: inset 0 -2px var(--accent);
-}
-[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date]:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: 1px;
-}
 .gmv-anomaly-ring {
   display: inline-block;
   position: static;
-  width: 7px;
-  height: 7px;
-  border-radius: 999px;
-  background: var(--surface);
-  box-shadow: inset 0 0 0 2px var(--negative);
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-full);
+  background: var(--negative);
+  box-shadow: 0 0 0 1.5px var(--surface);
   flex: none;
 }
 [data-page='gmv-trend'] .gmv-calendar footer {
@@ -290,32 +304,96 @@
     font-size: var(--fs-meta);
   }
 }
-.home-income-chart .income-expand-sources {
+[data-page='gmv-trend'] .v62-calendar-diagnosis .home-report-card {
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  width: 100%;
-  background: transparent;
-  border: 0;
+  gap: var(--space-8);
+  padding: var(--space-8) var(--space-12);
   border-radius: var(--radius-element);
-  padding: var(--space-4) 0;
-  color: var(--text-2);
-  font-size: var(--fs-meta);
+  background: var(--canvas);
+  transition: background-color 140ms ease;
+}
+[data-page='gmv-trend'] .v62-calendar-diagnosis .home-report-card:hover {
+  background: var(--surface-sunken);
+}
+[data-page='gmv-trend'] .home-report-open {
+  display: flex;
+  align-items: center;
+  gap: var(--space-8);
+  flex: 1;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  font: inherit;
   cursor: pointer;
 }
-.home-income-chart .income-expand-sources:hover {
-  background: var(--selected);
+[data-page='gmv-trend'] .home-report-open:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+  border-radius: var(--radius-element);
 }
-[data-page='gmv-trend'] .v62-calendar-diagnosis .bencho-document-stack:not([data-expanded='true']) {
-  height: 52px;
+[data-page='gmv-trend'] .home-report-icon {
+  width: 30px;
+  height: 30px;
+  border-radius: var(--radius-element);
+  background: var(--accent-soft);
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+  flex: none;
 }
-[data-page='gmv-trend'] .v62-calendar-diagnosis .bencho-document-cover {
-  height: 48px;
-  padding: var(--space-8) var(--space-12);
+[data-page='gmv-trend'] .home-report-copy {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+[data-page='gmv-trend'] .home-report-heading {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-8);
+}
+[data-page='gmv-trend'] .home-report-heading strong {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+[data-page='gmv-trend'] .home-report-heading time {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+}
+[data-page='gmv-trend'] .home-report-copy small {
+  font-size: var(--fs-meta);
+  color: var(--text-3);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 [data-page='gmv-trend'] .v62-calendar-diagnosis .v62-week-report-button {
-  min-height: 24px;
-  height: 24px;
-  padding: 0;
+  width: auto;
+  min-height: 26px;
+  height: 26px;
+  margin-top: 0;
+  padding: 0 var(--space-12);
+  border: 0;
+  border-radius: var(--radius-full);
+  background: var(--surface);
+  box-shadow: var(--shadow-pill);
+  color: var(--text-2);
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+[data-page='gmv-trend'] .v62-calendar-diagnosis .v62-week-report-button:hover {
+  background: var(--selected);
+  color: var(--text-1);
 }
 [data-page='gmv-trend'] .daily-calendar-card .sys-panel-header button {
   width: auto;
@@ -373,57 +451,114 @@
   grid-column: 1 / -1;
 }
 
-/* Compact heatmap: weekday rows, natural-week columns, one cell per observed day. */
+/* Responsive full-width compact calendar matrix: weekday rows, natural-week columns. */
+[data-page='gmv-trend'] .gmv-calendar {
+  --seq-1: color-mix(in srgb, var(--accent) 6%, var(--canvas));
+  --seq-2: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  --seq-3: color-mix(in srgb, var(--accent) 34%, var(--surface));
+  --seq-4: color-mix(in srgb, var(--accent) 52%, var(--surface));
+  --seq-5: color-mix(in srgb, var(--accent) 72%, var(--surface));
+}
 [data-page='gmv-trend'] .gmv-heatmap-body {
   display: grid;
   width: 100%;
-  grid-template-columns: 24px minmax(calc(var(--gmv-weeks) * 32px), 1fr);
+  grid-template-columns: 20px minmax(calc(var(--gmv-weeks) * 40px), 1fr);
   overflow-x: auto;
-  gap: var(--space-8);
-  margin: var(--space-16) 0;
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+  column-gap: var(--space-8);
+  row-gap: 6px;
+  margin: var(--space-8) 0 var(--space-8);
+  align-items: center;
 }
 [data-page='gmv-trend'] .gmv-heatmap-weekdays {
   display: grid;
   grid-column: 1;
   grid-row: 1;
   grid-template-columns: 1fr;
-  grid-template-rows: repeat(7, 32px);
+  grid-template-rows: repeat(7, 30px);
   gap: 6px;
+  padding: var(--space-4) 0;
   text-align: left;
   align-items: center;
+  color: var(--text-3);
+  font-size: var(--fs-meta);
 }
 [data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid {
   grid-column: 2;
   grid-row: 1;
   grid-template-columns: repeat(var(--gmv-weeks), minmax(0, 1fr));
-  grid-template-rows: repeat(7, 32px);
+  grid-template-rows: repeat(7, 30px);
   gap: 6px;
+  padding: var(--space-4);
 }
 [data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date] {
+  position: relative;
   width: 100%;
-  height: 32px;
+  height: 30px;
+  min-height: 0;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--cell-color, var(--surface-sunken));
+  border: 0;
   border-radius: var(--radius-cell);
+  box-shadow: none;
   color: var(--text-1);
   font: inherit;
   font-size: var(--fs-meta);
+  transition:
+    transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 150ms ease;
 }
-[data-page='gmv-trend'] .gmv-heatmap .gmv-date-label {
-  font-size: var(--fs-meta);
-  font-weight: 400;
+[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date]:hover {
+  transform: scale(1.12);
+  z-index: 3;
+  box-shadow:
+    0 4px 12px color-mix(in srgb, var(--accent) 26%, transparent),
+    0 0 0 1.5px var(--text-1);
+}
+[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date][data-anomaly='true'] {
+  box-shadow: none;
+}
+[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date][data-peak='true']:not([data-selected='true']):not(:hover) {
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--surface) 65%, var(--accent));
+}
+[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date][data-selected='true'],
+[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date][data-anomaly='true'][data-selected='true'] {
+  background: var(--cell-color, var(--surface-sunken));
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 3.5px var(--accent);
+  z-index: 2;
+}
+[data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 [data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid .gmv-anomaly-ring {
   position: absolute;
-  right: var(--space-4);
-  top: var(--space-4);
+  right: 4px;
+  top: 4px;
 }
 .gmv-heatmap-weeks {
   grid-column: 2;
   display: grid;
   grid-template-columns: repeat(var(--gmv-weeks), minmax(0, 1fr));
   gap: 6px;
+  padding: 0 var(--space-4);
   text-align: center;
-  color: var(--text-2);
+  color: var(--text-3);
   font-size: var(--fs-meta);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date] {
+    transition: none;
+  }
+  [data-page='gmv-trend'] .gmv-heatmap .gmv-calendar-grid button[data-date]:hover {
+    transform: none;
+  }
 }
 html[data-astryx-theme='pollo-v62'] .astryx-tooltip:has(.gmv-day-preview) {
   max-width: min(260px, calc(100vw - 32px));
@@ -508,78 +643,215 @@ html[data-astryx-theme='pollo-v62'] .astryx-tooltip:has(.gmv-day-preview) {
   flex-wrap: wrap;
 }
 
-/* A single sheet: trend with sources, then calendar with daily activity. */
-[data-page='gmv-trend'] .v62-home-sheet.daily-rail {
-  grid-template-columns: minmax(0, 73fr) minmax(300px, 27fr);
+/* Independent rounded Bento cards floating on cool snow-white canvas. */
+[data-page='gmv-trend'].v62-sheet-page .v62-home-sheet.daily-rail {
+  display: flex;
+  flex-direction: column;
   align-items: stretch;
+  width: 100%;
+  gap: var(--space-16);
+  background: transparent;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+[data-page='gmv-trend'] .home-hero-sheet {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
   background: var(--surface);
+  border-radius: var(--radius-container);
+  box-shadow: var(--shadow-sheet);
   overflow: clip;
-  gap: 0;
-  border-radius: var(--radius-card);
 }
-[data-page='gmv-trend'] .v62-home-main,
-[data-page='gmv-trend'] .v62-home-rail {
-  display: contents;
-}
-[data-page='gmv-trend'] .v62-home-main > .home-trend-stack {
-  grid-column: 1;
-  grid-row: 3 / span 2;
-  min-width: 0;
+[data-page='gmv-trend'] .home-hero-body {
   display: grid;
-  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 71fr) minmax(320px, 29fr);
+  align-items: stretch;
+  min-width: 0;
+}
+[data-page='gmv-trend'] .home-hero-body > .home-trend-stack {
+  grid-column: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
 }
 [data-page='gmv-trend'] .home-trend-stack > .v62-trend-panel {
+  flex: 1;
   border-bottom: 0;
-  padding-bottom: var(--space-12);
+  padding: var(--space-16) var(--space-24) var(--space-12);
+}
+[data-page='gmv-trend'] .home-trend-stack > .v62-trend-panel .sys-panel-header {
+  margin-bottom: var(--space-4);
+}
+[data-page='gmv-trend'] .home-trend-stack > .v62-trend-panel .v62-chart-legend {
+  justify-content: flex-start;
+  margin: var(--space-4) 0 var(--space-8);
 }
 .home-composition-state {
   padding: var(--space-16) var(--space-24);
-  border-top: 1px solid var(--line);
+  border-top: 1px solid var(--line-soft);
 }
-[data-page='gmv-trend'] .v62-home-rail .daily-bento-anomaly {
+[data-page='gmv-trend'] .home-hero-body > .daily-bento-anomaly {
   grid-column: 2;
-  grid-row: 3 / span 2;
-  display: grid;
-  grid-template-rows: subgrid;
-  padding: 0;
-  border-left: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-12);
+  padding: var(--space-16) var(--space-24);
+  border-left: 1px solid var(--line-soft);
+  border-bottom: 0;
+  background: var(--surface);
+  min-width: 0;
   min-height: 0;
 }
 [data-page='gmv-trend'] .home-signals-body {
-  padding: var(--space-24) var(--space-16) var(--space-12);
+  display: flex;
+  flex-direction: column;
+  flex: 0 0 auto;
+  padding: 0;
   min-width: 0;
 }
-[data-page='gmv-trend'] .v62-home-main .home-calendar-panel {
-  grid-column: 1;
-  grid-row: 5;
+[data-page='gmv-trend'] .home-monitor-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-8);
+  padding: var(--space-12) 0 0;
+  margin-top: var(--space-4);
+  border-top: 1px solid var(--line-soft);
+  font-size: var(--fs-meta);
+  font-variant-numeric: tabular-nums;
+}
+[data-page='gmv-trend'] .home-monitor-copy {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-4) var(--space-8);
+  min-width: 0;
+}
+[data-page='gmv-trend'] .home-monitor-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--radius-full);
+  background: var(--positive);
+  flex: none;
+}
+[data-page='gmv-trend'] .home-monitor-strip[data-tone='negative'] .home-monitor-dot {
+  background: var(--negative);
+}
+[data-page='gmv-trend'] .home-monitor-strip[data-tone='accent'] .home-monitor-dot {
+  background: var(--accent);
+}
+[data-page='gmv-trend'] .home-monitor-copy strong {
+  font-weight: 600;
+  color: var(--text-1);
+  white-space: nowrap;
+}
+[data-page='gmv-trend'] .home-monitor-delta {
+  color: var(--text-3);
+  white-space: nowrap;
+}
+[data-page='gmv-trend'] .home-monitor-link {
+  border: 0;
+  padding: var(--space-4) var(--space-8);
+  margin: calc(-1 * var(--space-4)) 0;
+  border-radius: var(--radius-full);
+  background: transparent;
+  color: var(--accent);
+  font: inherit;
+  font-size: var(--fs-meta);
+  font-weight: 500;
+  white-space: nowrap;
+  flex: none;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+[data-page='gmv-trend'] .home-monitor-link:hover {
+  background: var(--accent-soft);
+}
+[data-page='gmv-trend'] .home-monitor-link:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+[data-page='gmv-trend'] .home-lower-folio {
+  display: grid;
+  grid-template-columns: minmax(0, 71fr) minmax(320px, 29fr);
+  gap: var(--space-16);
+  align-items: stretch;
+  min-width: 0;
+}
+[data-page='gmv-trend'] .home-lower-folio > .home-calendar-panel {
+  display: flex;
+  flex-direction: column;
   padding: 0;
-  border-top: 1px solid var(--line);
+  border: 0;
+  border-radius: var(--radius-container);
+  background: var(--surface);
+  box-shadow: var(--shadow-sheet);
+  overflow: clip;
+  min-width: 0;
 }
 [data-page='gmv-trend'] .home-calendar-panel .gmv-calendar {
-  padding: var(--space-24);
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  padding: var(--space-16) var(--space-24);
 }
-[data-page='gmv-trend'] .v62-home-rail .v62-day-actions {
-  grid-column: 2;
-  grid-row: 5;
-  border-left: 1px solid var(--line);
-  border-top: 0;
+[data-page='gmv-trend'] .home-calendar-panel .gmv-calendar footer {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+}
+[data-page='gmv-trend'] .home-lower-folio > .v62-day-actions {
+  display: flex;
+  flex-direction: column;
+  padding: var(--space-16) var(--space-24);
+  border: 0;
+  border-radius: var(--radius-container);
+  background: var(--surface);
+  box-shadow: var(--shadow-sheet);
   min-width: 0;
 }
-[data-page='gmv-trend'] .v62-day-actions .v62-calendar-diagnosis {
-  margin-top: 0;
-  padding-top: 0;
-  padding-bottom: var(--space-12);
-  border-top: 0;
-  border-bottom: 1px solid var(--line);
+[data-page='gmv-trend'] .home-actions-empty {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  padding: var(--space-16) 0;
+  text-align: center;
+}
+[data-page='gmv-trend'] .home-actions-disclaimer {
+  margin: var(--space-8) 0 0;
+  padding-top: var(--space-8);
+  border-top: 1px solid var(--line-soft);
+  color: var(--text-3);
+  font-size: var(--fs-meta);
+  line-height: 1.45;
 }
 [data-page='gmv-trend'] .home-kpis .sys-kpi-strip {
   padding: 0;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  border-bottom: 1px solid var(--line);
 }
 [data-page='gmv-trend'] .home-kpis .home-kpi-node {
-  padding: var(--space-16) var(--space-24) 0;
+  padding: var(--space-16) var(--space-16) 0;
+  border-right: 1px solid var(--line);
   min-width: 0;
   box-sizing: border-box;
+}
+[data-page='gmv-trend'] .home-kpis .home-kpi-node:last-child {
+  border-right: 1px solid transparent;
+}
+[data-page='gmv-trend'] .home-kpi-node .sys-kpi {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+[data-page='gmv-trend'] .home-kpi-node .sys-kpi::after {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  border-radius: 0;
 }
 [data-page='gmv-trend'] .home-kpi-node .sys-kpi-label {
   color: var(--text-1);
@@ -607,71 +879,99 @@ html[data-astryx-theme='pollo-v62'] .astryx-tooltip:has(.gmv-day-preview) {
   color: var(--positive);
   background: var(--positive-soft);
 }
+[data-page='gmv-trend'] .home-kpi-node:nth-child(4) .sys-kpi-icon {
+  color: var(--series-2);
+  background: color-mix(in srgb, var(--series-2) 12%, var(--surface));
+}
 [data-page='gmv-trend'] .home-kpi-node .sys-kpi-value {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  flex-wrap: wrap;
   gap: var(--space-8);
   padding: var(--space-12) 0 var(--space-16);
   margin: 0;
+}
+[data-page='gmv-trend'] .home-kpi-node .sys-kpi-value strong {
+  font-size: var(--fs-kpi);
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  color: var(--text-1);
+}
+[data-page='gmv-trend'] .home-kpi-node .sys-delta {
+  border-radius: var(--radius-element);
+  padding: var(--space-4) var(--space-8);
+  font-weight: 500;
 }
 [data-page='gmv-trend'] .home-kpi-node .sys-kpi-baseline {
   border-top: 1px dashed var(--line);
   padding: var(--space-12) 0;
   margin: 0;
+  color: var(--text-2);
+  font-size: var(--fs-meta);
 }
 [data-page='gmv-trend'] .home-kpi-node .action-node-fan {
-  top: var(--space-8);
-  right: var(--space-8);
+  top: var(--space-16);
+  right: calc(var(--space-16) + 32px);
 }
-@media (max-width: 850px) {
-  [data-page='gmv-trend'] .v62-home-sheet.daily-rail {
+@media (max-width: 960px) {
+  [data-page='gmv-trend'] .home-kpis .sys-kpi-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  [data-page='gmv-trend'] .home-kpis .home-kpi-node:nth-child(even) {
+    border-right: 0;
+  }
+  [data-page='gmv-trend'] .home-kpis .home-kpi-node:nth-child(-n + 2) {
+    border-bottom: 1px solid var(--line);
+  }
+}
+@media (max-width: 560px) {
+  [data-page='gmv-trend'] .home-kpis .sys-kpi-strip {
     grid-template-columns: minmax(0, 1fr);
   }
-  [data-page='gmv-trend'] .v62-home-main > .home-trend-stack,
-  [data-page='gmv-trend'] .v62-home-rail .daily-bento-anomaly,
-  [data-page='gmv-trend'] .v62-home-main .home-calendar-panel,
-  [data-page='gmv-trend'] .v62-home-rail .v62-day-actions {
-    grid-column: 1;
-    grid-row: auto;
-    border-left: 0;
+  [data-page='gmv-trend'] .home-kpis .home-kpi-node {
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
   }
-  [data-page='gmv-trend'] .v62-home-main > .home-trend-stack,
-  [data-page='gmv-trend'] .v62-home-rail .daily-bento-anomaly {
-    display: block;
+  [data-page='gmv-trend'] .home-kpis .home-kpi-node:last-child {
+    border-bottom: 0;
+  }
+}
+@media (max-width: 900px) {
+  [data-page='gmv-trend'] .home-hero-body,
+  [data-page='gmv-trend'] .home-lower-folio {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  [data-page='gmv-trend'] .home-hero-body > .daily-bento-anomaly {
+    grid-column: 1;
+    border-left: 0;
+    border-top: 1px solid var(--line-soft);
   }
 }
 [data-page='gmv-trend'] .v62-day-actions header {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: flex-start;
+  justify-content: space-between;
   gap: var(--space-8);
 }
 .home-activity-date {
   display: inline-flex;
   align-items: center;
   gap: var(--space-4);
-  background: var(--selected);
-  border-radius: var(--radius-element);
-  padding: var(--space-4) var(--space-8);
+  background: var(--surface-sunken);
+  color: var(--text-2);
+  border-radius: var(--radius-full);
+  padding: var(--space-4) var(--space-12);
+  font-size: var(--fs-meta);
+  font-weight: 500;
   white-space: nowrap;
-}
-.home-activity-date .workbench-icon {
-  width: 18px;
-  height: 18px;
-  flex-basis: 18px;
 }
 [data-page='gmv-trend'] .v62-home-sheet > :is(.sys-page-header, .home-kpis) {
   background: var(--surface);
 }
 
-[data-page='gmv-trend'] .home-kpi-node .sys-kpi::after {
-  bottom: 0;
-}
-[data-page='gmv-trend'] .home-kpis .home-kpi-node:last-child {
-  border-right: 1px solid transparent;
-}
 [data-page='gmv-trend'] .v62-calendar-actions button {
   padding-block: var(--space-8);
 }
@@ -693,9 +993,9 @@ html[data-astryx-theme='pollo-v62'] .astryx-tooltip:has(.gmv-day-preview) {
   cursor: pointer;
   z-index: 2;
 }
-[data-page='gmv-trend'] .home-kpi-node .action-node-fan {
-  top: var(--space-16);
-  right: calc(var(--space-16) + 32px);
+[data-page='gmv-trend'] .action-node-trigger:hover {
+  background: var(--selected);
+  color: var(--text-1);
 }
 [data-page='gmv-trend'] .action-node-tooltip {
   width: max-content;
@@ -703,21 +1003,6 @@ html[data-astryx-theme='pollo-v62'] .astryx-tooltip:has(.gmv-day-preview) {
   white-space: normal;
   overflow-wrap: anywhere;
 }
-
-[data-page='gmv-trend'] .home-kpi-node .sys-kpi-value {
-  flex-wrap: wrap;
-}
-[data-page='gmv-trend'] .home-kpi-node:nth-child(4) .sys-kpi-icon {
-  color: var(--series-2);
-  background: color-mix(in srgb, var(--series-2) 12%, var(--surface));
-}
-[data-page='gmv-trend'] .home-kpi-node .sys-kpi-value strong {
-  font-size: var(--fs-kpi);
-}
-[data-page='gmv-trend'] .home-kpis .home-kpi-node {
-  padding-inline: var(--space-16);
-}
-
 .home-detail-toolbar {
   display: flex;
   align-items: center;
@@ -728,11 +1013,40 @@ html[data-astryx-theme='pollo-v62'] .astryx-tooltip:has(.gmv-day-preview) {
 
 [data-page='gmv-trend'] .daily-bento-anomaly > .v62-calendar-diagnosis {
   margin: 0;
-  padding: var(--space-16);
-  border-top: 1px solid var(--line);
+  padding: 0;
+  border-top: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
 }
 [data-page='gmv-trend'] .v62-day-actions {
   min-height: 0;
+}
+@media (max-width: 1240px) {
+  [data-page='gmv-trend'] .home-hero-body > .daily-bento-anomaly {
+    padding: var(--space-16);
+  }
+  [data-page='gmv-trend'] .home-lower-folio > .v62-day-actions,
+  [data-page='gmv-trend'] .home-calendar-panel .gmv-calendar {
+    padding: var(--space-16);
+  }
+}
+
+[data-page='gmv-trend'] .v62-trend-panel .v62-segment {
+  padding: 2px;
+  border-radius: var(--radius-full);
+  background: var(--surface-sunken);
+}
+[data-page='gmv-trend'] .v62-trend-panel .v62-segment button {
+  padding: var(--space-4) var(--space-8);
+  border-radius: var(--radius-full);
+  font-size: var(--fs-meta);
+  line-height: 1.4;
+}
+[data-page='gmv-trend'] .v62-trend-panel .v62-segment .v62-segment-thumb {
+  background: var(--surface);
+  border-radius: var(--radius-full);
+  box-shadow: var(--shadow-pill);
 }
 
 .gmv-calendar-tools {
@@ -788,4 +1102,7 @@ html[data-astryx-theme='pollo-v62'] .astryx-tooltip:has(.gmv-day-preview) {
 
 /* Outside-range and unavailable observations keep the grid's shape without
    implying a zero, adding a future date, or inventing a measurement. */
-[data-page='gmv-trend'] .gmv-calendar-grid > .gmv-calendar-blank { background: var(--surface-sunken); border-radius: var(--radius-cell); }
+[data-page='gmv-trend'] .gmv-calendar-grid > .gmv-calendar-blank {
+  background: transparent;
+  border-radius: var(--radius-cell);
+}

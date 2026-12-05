@@ -14,7 +14,7 @@ export const DAILY_DATASETS = {
       c('device_type', '设备'),
       c('pay_category', '收入类别'),
       c('pay_type', '付费类型'),
-      c('order_equivalent', '订单当量', 'decimal'),
+      c('order_equivalent', '订单量', 'decimal'),
       c('gmv_usd', 'GMV · USD', 'currency'),
     ],
   },

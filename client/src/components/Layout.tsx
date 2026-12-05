@@ -1,6 +1,5 @@
 import { getDataCoverage } from '@/api/dashboard';
 import { DAILY_DATASETS, type DailyDataset } from '@shared/daily-data';
-import { EyeTracker } from './bencho/EyeTracker';
 import { Fragment, Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation } from 'react-router-dom';
 import { motion, useReducedMotion } from 'framer-motion';
@@ -67,8 +66,17 @@ const Layout = () => {
   }, [location.pathname, location.search]);
   const { user: userInfo, loading: accessLoading } = usePollocloudUser();
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  const mobileMenuTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const mobileMenuCloseRef = useRef<HTMLButtonElement | null>(null);
+  const wasSidebarOpenRef = useRef(false);
   const [dockOpen, setDockOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(() => {
+    try {
+      return window.localStorage.getItem('pollo-compact-nav-expanded') === 'false';
+    } catch {
+      return false;
+    }
+  });
   const [jobs, setJobs] = useState<ReportGenerationStatus[]>([]);
   const [dailyJobs, setDailyJobs] = useState<DailyDiagnosisStatus[]>([]);
   const dailyJobsRef = useRef<DailyDiagnosisStatus[]>([]);
@@ -164,12 +172,21 @@ const Layout = () => {
     }
   }, [sidebarCollapsed]);
   useEffect(() => {
-    if (!sidebarOpen) return;
-    const close = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setSidebarOpen(false);
-    };
-    window.addEventListener('keydown', close);
-    return () => window.removeEventListener('keydown', close);
+    if (sidebarOpen) {
+      wasSidebarOpenRef.current = true;
+      window.requestAnimationFrame(() => mobileMenuCloseRef.current?.focus());
+      const close = (event: KeyboardEvent) => {
+        if (event.key === 'Escape') setSidebarOpen(false);
+      };
+      window.addEventListener('keydown', close);
+      return () => window.removeEventListener('keydown', close);
+    }
+    if (wasSidebarOpenRef.current) {
+      wasSidebarOpenRef.current = false;
+      const trigger = mobileMenuTriggerRef.current;
+      if (trigger && trigger.offsetParent !== null) trigger.focus();
+    }
+    return undefined;
   }, [sidebarOpen]);
   const isAdmin = !accessLoading && canManagePollocloudApp(userInfo);
 
@@ -229,8 +246,10 @@ const Layout = () => {
   useEffect(() => {
     if (!userInfo) return;
     let cancelled = false;
-    let timer: number;
+    let timer: number | undefined;
+    let failureStreak = 0;
     const refresh = async () => {
+      if (document.visibilityState === 'hidden') return;
       const requests = (['all', 'web', 'app'] as const).map((scope) => getDailyDiagnosis(scope, undefined, true));
       for (const item of dailyJobsRef.current) {
         if (['queued', 'running', 'waiting'].includes(item.status) && item.period)
@@ -238,16 +257,35 @@ const Layout = () => {
       }
       const results = await Promise.allSettled(requests);
       if (cancelled) return;
+      let succeeded = 0;
       results.forEach((result) => {
-        if (result.status === 'fulfilled') trackDaily(result.value);
+        if (result.status === 'fulfilled') {
+          succeeded += 1;
+          trackDaily(result.value);
+        }
       });
+      failureStreak = succeeded > 0 ? 0 : Math.min(failureStreak + 1, 3);
       const active = dailyJobsRef.current.some((job) => ['queued', 'running', 'waiting'].includes(job.status));
-      timer = window.setTimeout(refresh, active && document.visibilityState === 'visible' ? 5000 : 60_000);
+      const delay =
+        failureStreak > 0
+          ? Math.min(300_000, 60_000 * 2 ** (failureStreak - 1))
+          : active
+            ? 5000
+            : 60_000;
+      timer = window.setTimeout(refresh, delay);
     };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible' && !cancelled) {
+        window.clearTimeout(timer);
+        timer = window.setTimeout(refresh, 500);
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibility);
     timer = window.setTimeout(refresh, 1000);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [userInfo, trackDaily]);
 
@@ -274,8 +312,13 @@ const Layout = () => {
       }[syncJob.status];
   const avatarUrl = userInfo?.avatar;
 
+  const isPermissionsRoute = location.pathname.endsWith('/permissions');
+
   return (
     <div className="dashboard-shell v62-shell" data-sidebar-collapsed={sidebarCollapsed || undefined}>
+      <a className="skip-to-content" href="#main-content">
+        跳至主内容
+      </a>
       <button
         className="sidebar-scrim"
         data-open={sidebarOpen}
@@ -291,7 +334,15 @@ const Layout = () => {
       >
         <div className="sidebar-brand-row">
           <Link to={dashboardHref('trend', location.search)} className="dashboard-brand" aria-label="Pollo AI 分析首页">
-            <EyeTracker size={36} eyeScale={1.65} eyeHeight={1.2} within=".dashboard-shell" interactive={false} />
+            <span className="v62-brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 28 28" fill="none">
+                <rect width="28" height="28" rx="8.5" fill="var(--accent)" />
+                <path
+                  d="M10.2 8.5h4.8c2.9 0 4.8 1.65 4.8 4.35 0 2.75-1.9 4.4-4.8 4.4h-2.1v2.85c0 .75-.6 1.35-1.35 1.35s-1.35-.6-1.35-1.35V8.5zm2.7 6.35h1.95c1.38 0 2.25-.72 2.25-2 0-1.26-.87-1.95-2.25-1.95H12.9v3.95z"
+                  fill="var(--surface)"
+                />
+              </svg>
+            </span>
             <span>
               Pollo AI<small>GMV ANALYTICS</small>
             </span>
@@ -308,6 +359,7 @@ const Layout = () => {
           </button>
         </div>
         <button
+          ref={mobileMenuCloseRef}
           className="mobile-menu-button absolute right-2 top-2 p-2"
           aria-label="关闭菜单"
           onClick={() => setSidebarOpen(false)}
@@ -337,7 +389,14 @@ const Layout = () => {
             </div>
           ))}
           <NavLink to="/permissions" className="sidebar-link">
-            <WorkbenchIcon name="shield-check" active={location.pathname.endsWith('/permissions')} />
+            {isPermissionsRoute && (
+              <motion.span
+                className="sidebar-active"
+                layoutId="sidebar-active"
+                transition={reducedMotion ? { duration: 0 } : { type: 'spring', stiffness: 450, damping: 38 }}
+              />
+            )}
+            <WorkbenchIcon name="shield-check" active={isPermissionsRoute} />
             <span>账号与权限</span>
           </NavLink>
         </nav>
@@ -360,15 +419,24 @@ const Layout = () => {
             <Link
               to={dashboardHref(view.id, location.search)}
               className="dock-link"
-              aria-current={currentView.id === view.id ? 'page' : undefined}
+              aria-current={isDashboardRoute && currentView.id === view.id ? 'page' : undefined}
               onMouseDown={(event) => event.currentTarget.blur()}
             >
               <span className="dock-label">{view.label}</span>
-              <WorkbenchIcon name={view.icon} active={currentView.id === view.id} />
-              {currentView.id === view.id ? <i aria-hidden="true" /> : null}
+              <WorkbenchIcon name={view.icon} active={isDashboardRoute && currentView.id === view.id} />
+              {isDashboardRoute && currentView.id === view.id ? <i aria-hidden="true" /> : null}
             </Link>
           </Fragment>
         ))}
+        <NavLink
+          to="/permissions"
+          className="dock-link"
+          onMouseDown={(event) => event.currentTarget.blur()}
+        >
+          <span className="dock-label">账号与权限</span>
+          <WorkbenchIcon name="shield-check" active={isPermissionsRoute} />
+          {isPermissionsRoute ? <i aria-hidden="true" /> : null}
+        </NavLink>
         <button
           type="button"
           className="dock-expand-button"
@@ -382,6 +450,7 @@ const Layout = () => {
       <div className="dashboard-main">
         <div className="dashboard-mobile-toolbar">
           <button
+            ref={mobileMenuTriggerRef}
             className="mobile-menu-button"
             aria-label="打开菜单"
             aria-expanded={sidebarOpen}

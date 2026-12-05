@@ -1,4 +1,4 @@
-import { ArrowLeftRight, BarChart3, ChartNoAxesCombined, CreditCard, Expand, Percent, Repeat2 } from 'lucide-react';
+import { ArrowLeftRight, BarChart3, ChartNoAxesCombined, CreditCard, Percent, Repeat2 } from 'lucide-react';
 import { ActionNode } from '@/components/bencho/ActionNode';
 import { KpiStrip, KpiItem, PanelState } from '@/components/system';
 import { count, day, money, rate } from '@shared/format';
@@ -14,7 +14,6 @@ export function HomeKpis({
   onOrders,
   onSelect,
   onStructure,
-  onExpand,
   loading,
   error,
   onRetry,
@@ -28,7 +27,6 @@ export function HomeKpis({
   onOrders: (key: HomeMetric) => void;
   onSelect: (key: HomeMetric) => void;
   onStructure: (key: GmvAnomalyMetric) => void;
-  onExpand: (key: HomeMetric) => void;
   loading: boolean;
   error: string;
   onRetry: () => void;
@@ -55,35 +53,35 @@ export function HomeKpis({
                 item.key === 'totalGmv'
                   ? rows.some((p) => p.totalOrders != null)
                   : item.key === 'activeGmv' && rows.some((p) => p.activeOrders != null);
+              const actions = [
+                ...(!isRate && !isOrders
+                  ? [
+                      {
+                        id: 'structure',
+                        label: `查看${label}构成`,
+                        Icon: BarChart3,
+                        onSelect: () => onStructure(item.key as GmvAnomalyMetric),
+                      },
+                    ]
+                  : []),
+                ...(canOrder
+                  ? [
+                      {
+                        id: 'measure',
+                        label: isOrders ? '切换 GMV 金额' : '切换订单量（订单当量）',
+                        Icon: ArrowLeftRight,
+                        onSelect: () => onOrders(item.key),
+                      },
+                    ]
+                  : []),
+              ];
               return (
                 <ActionNode
                   className="home-kpi-node"
-                  showTrigger
+                  showTrigger={actions.length > 0}
                   key={item.key}
                   ariaLabel={`${label}操作`}
-                  actions={[
-                    ...(!isRate && !isOrders
-                      ? [
-                          {
-                            id: 'structure',
-                            label: `查看${label}构成`,
-                            Icon: BarChart3,
-                            onSelect: () => onStructure(item.key as GmvAnomalyMetric),
-                          },
-                        ]
-                      : []),
-                    { id: 'expand', label: `放大${label}趋势`, Icon: Expand, onSelect: () => onExpand(item.key) },
-                    ...(canOrder
-                      ? [
-                          {
-                            id: 'measure',
-                            label: isOrders ? '切换 GMV 金额' : '切换订单量（订单当量）',
-                            Icon: ArrowLeftRight,
-                            onSelect: () => onOrders(item.key),
-                          },
-                        ]
-                      : []),
-                  ]}
+                  actions={actions}
                 >
                   <KpiItem
                     label={label}

@@ -39,6 +39,20 @@ export function FinanceOverviewAreaChart({
   onActivate,
 }: Props) {
   const daily = granularity === 'day';
+  const periodMetricLabel = daily
+    ? '当日'
+    : unit === 'rate'
+      ? granularity === 'week'
+        ? '周汇总'
+        : '月汇总'
+      : '日均';
+  const periodUnitPrefix = daily
+    ? '日值'
+    : unit === 'rate'
+      ? granularity === 'week'
+        ? '周汇总'
+        : '月汇总'
+      : '日均';
   const chosen = buckets.findIndex((b) => b.dates.includes(selectedDay));
   const index = chosen < 0 ? buckets.length - 1 : chosen;
   const [previewIndex, setPreviewIndex] = useState<number | null>(null);
@@ -50,8 +64,12 @@ export function FinanceOverviewAreaChart({
     <ChartCard className="chain-finance-chart" aria-label={`${title}趋势`}>
       <PanelHeader
         title={title}
-        unit={`${daily ? '日值' : '日均'} · ${unitLabel ?? (unit === 'rate' ? '%' : unit === 'count' ? '人' : 'USD')}`}
-        info="日：当日值与上周同日；周、月：按实际覆盖日期取日均。缺失日期断线。"
+        unit={`${periodUnitPrefix} · ${unitLabel ?? (unit === 'rate' ? '%' : unit === 'count' ? '人' : 'USD')}`}
+        info={
+          unit === 'rate'
+            ? '日：当日值与上周同日；周、月：按实际覆盖日期合并分子分母重算。缺失日期断线。'
+            : '日：当日值与上周同日；周、月：按实际覆盖日期取日均。缺失日期断线。'
+        }
         tools={
           <Segment
             label="趋势粒度"
@@ -70,7 +88,7 @@ export function FinanceOverviewAreaChart({
           <div className="chain-finance-legend">
             <span>
               <i />
-              {daily ? '当日' : '日均'}
+              {periodMetricLabel}
             </span>
             {daily && (
               <span>
@@ -104,7 +122,7 @@ export function FinanceOverviewAreaChart({
             <div className="chain-finance-summary">
               <div>
                 <span>
-                  {current?.date.slice(5).replace('-', '/')} · {daily ? '当日' : '日均'}
+                  {current?.date.slice(5).replace('-', '/')} · {periodMetricLabel}
                 </span>
                 <strong>{display(current?.value)}</strong>
               </div>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { revenueBuckets, cashFlowSeries } from './trend-data.ts';
+import { chainTrendBuckets } from '../../pages/ChainPage/chain-trend.ts';
 const row = (period, totalGmv) => ({ period, totalGmv });
 test('daily comparison uses exactly seven days earlier, including zero revenue', () => {
   const result = revenueBuckets(
@@ -82,4 +83,32 @@ test('incomplete weekly buckets declare actual coverage', () => {
   );
   assert.equal(result[0].partial, '2/7 天');
   assert.equal(result[0].value, 20);
+});
+
+test('chainTrendBuckets recomputes multi-day penetration from summed pay_uv / active_uv instead of averaging daily rates', () => {
+  // Day 1: 10/100 = 10%, Day 2: 90/900 = 10% -> equal, use asymmetric weights:
+  // Day 1: 10/100 = 10%, Day 2: 10/900 = 1.111% -> arithmetic mean is 5.556%, true ratio-of-sums is 20/1000 = 2.0%!
+  const trend = [
+    { date: '2026-10-10', values: { paymentPenetration: 0.1, activeUv: 100 }, atoms: { payUv: 10, activeUv: 100 } },
+    { date: '2026-10-11', values: { paymentPenetration: 10 / 900, activeUv: 900 }, atoms: { payUv: 10, activeUv: 900 } },
+  ];
+  const weekly = chainTrendBuckets(trend, 'paymentPenetration', '2026-10-10', '2026-10-11', 'week');
+  assert.equal(weekly.length, 1);
+  assert.ok(Math.abs(weekly[0].value - 0.02) < 1e-12, `expected 0.02, got ${weekly[0].value}`);
+  assert.equal(weekly[0].partial, '2/7 天');
+  // Daily preserves exact gap on missing day and never turns zero denominator into 0
+  const daily = chainTrendBuckets(
+    [
+      { date: '2026-10-10', values: { paymentPenetration: 0.1 }, atoms: { payUv: 10, activeUv: 100 } },
+      { date: '2026-10-12', values: { paymentPenetration: null }, atoms: { payUv: 0, activeUv: 0 } },
+    ],
+    'paymentPenetration',
+    '2026-10-10',
+    '2026-10-12',
+    'day',
+  );
+  assert.equal(daily.length, 3);
+  assert.equal(daily[0].value, 0.1);
+  assert.ok(Number.isNaN(daily[1].value));
+  assert.ok(Number.isNaN(daily[2].value));
 });
