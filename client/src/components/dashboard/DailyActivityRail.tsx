@@ -292,24 +292,24 @@ export default function DailyActivityRail({
             primarySignal={primarySignal}
             diagnosis={
               <div className="v62-calendar-diagnosis" aria-label="诊断报告">
-                <div className="home-report-card">
-                  <DailyReportStack
-                    key={`${focusedAlert?.platform ?? platform}:${latestDate}:${reportMode}`}
-                    mode={reportMode}
-                    platform={focusedAlert?.platform ?? platform}
-                    platforms={diagnosisPlatforms}
-                    period={latestDate}
-                    refreshToken={refreshToken}
-                    canManage={canManage}
-                  />
-                  <button
-                    type="button"
-                    className="v62-week-report-button"
-                    onClick={() => setReportMode((value) => (value === 'day' ? 'week' : 'day'))}
-                  >
-                    {reportMode === 'day' ? '切周报' : '切日报'}
-                  </button>
-                </div>
+                <DailyReportStack
+                  key={`${focusedAlert?.platform ?? platform}:${latestDate}:${reportMode}`}
+                  mode={reportMode}
+                  platform={focusedAlert?.platform ?? platform}
+                  platforms={diagnosisPlatforms}
+                  period={latestDate}
+                  refreshToken={refreshToken}
+                  canManage={canManage}
+                  headerAction={
+                    <button
+                      type="button"
+                      className="v62-week-report-button"
+                      onClick={() => setReportMode((value) => (value === 'day' ? 'week' : 'day'))}
+                    >
+                      {reportMode === 'day' ? '切周报' : '切日报'}
+                    </button>
+                  }
+                />
               </div>
             }
           />

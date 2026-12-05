@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { FileText, RefreshCw } from 'lucide-react';
 import { getReportHistory } from '@/api/report';
 import { useOutletContext } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { getDailyDiagnosis, regenerateDailyDiagnosis, runDailyDiagnosis } from '
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '@/components/ui/sheet';
 import type { DailyDiagnosisStatus, DashboardPlatform } from '@shared/api.interface';
-import { completedDailyDiagnosisScopes } from '@/lib/daily-diagnosis-scope';
+import { completedDailyDiagnosisScopes, pendingDailyDiagnosisTasks } from '@/lib/daily-diagnosis-scope';
 import './daily-report-stack.css';
 
 import DailyReportContent from './DailyReportContent';
@@ -15,8 +15,22 @@ const labels = { weekly: '由本周周诊断覆盖', waiting: '待诊断', queue
 const platformLabels = { all: '大盘', web: 'Web', app: 'App' };
 const platformOrder: DashboardPlatform[] = ['all', 'web', 'app'];
 
-export default function DailyReportStack({ platform, platforms, period, refreshToken, canManage = false, mode = 'day' }: {
-  platform: DashboardPlatform; platforms: DashboardPlatform[]; period: string; refreshToken: number; canManage?: boolean; mode?: 'day' | 'week';
+export default function DailyReportStack({
+  platform,
+  platforms,
+  period,
+  refreshToken,
+  canManage = false,
+  mode = 'day',
+  headerAction,
+}: {
+  platform: DashboardPlatform;
+  platforms: DashboardPlatform[];
+  period: string;
+  refreshToken: number;
+  canManage?: boolean;
+  mode?: 'day' | 'week';
+  headerAction?: ReactNode;
 }) {
   const { trackDaily, dailyJobs = [] } = useOutletContext<{ trackDaily: (job: DailyDiagnosisStatus) => void; dailyJobs?: DailyDiagnosisStatus[] }>();
   const weekly = mode === 'week';
@@ -114,42 +128,77 @@ export default function DailyReportStack({ platform, platforms, period, refreshT
   const reportDate = weekly ? weekEnd : period;
   const shortReportDate = reportDate ? reportDate.slice(5).replace('-', '/') : '';
   const summaryText = papers.length ? `${papers.length} 份报告 · 点击阅读` : label;
-  return <Sheet open={open} onOpenChange={setOpen}>
-    <button
-      ref={coverRef}
-      type="button"
-      className="home-report-open"
-      aria-label={`${title} ${shortReportDate}，${summaryText}`}
-      onClick={() => {
-        if (papers.length) setSelected(papers.at(-1)!);
-        setOpen(true);
-      }}
-    >
-      <span className="home-report-icon" aria-hidden="true">
-        <FileText size={15} />
-      </span>
-      <span className="home-report-copy">
-        <span className="home-report-heading">
-          <strong>{title}</strong>
-          {shortReportDate && <time dateTime={reportDate}>{shortReportDate}</time>}
-        </span>
-        <small>{summaryText}</small>
-      </span>
-    </button>
-    {!weekly && canManage && <div className="daily-report-tasks">
-      {scopes.map(scope => {
-        const item = statuses[scope];
-        if (!item || item.status === 'success') return null;
-        return <div key={scope}>
-          <span>{platformLabels[scope]} · {labels[item.status]}</span>
-          <div>
-            {item.task && <button type="button" onClick={() => { trackDaily(item); openBackgroundTask(item.task!.runId); }}>查看进度</button>}
-            {['failed','waiting','weekly'].includes(item.status) && <button type="button" disabled={submitting} onClick={() => void regenerate(scope)}>{submitting ? '提交中' : item.status === 'failed' ? '重试' : '手动诊断'}</button>}
+  const { items: pendingTasks, sharedNote } =
+    !weekly && canManage ? pendingDailyDiagnosisTasks(scopes, statuses, errors) : { items: [], sharedNote: '' };
+  return (
+    <Sheet open={open} onOpenChange={setOpen}>
+      <div className="home-report-card">
+        <div className="home-report-header">
+          <button
+            ref={coverRef}
+            type="button"
+            className="home-report-open"
+            aria-label={`${title} ${shortReportDate}，${summaryText}`}
+            onClick={() => {
+              if (papers.length) setSelected(papers.at(-1)!);
+              setOpen(true);
+            }}
+          >
+            <span className="home-report-icon" aria-hidden="true">
+              <FileText size={15} />
+            </span>
+            <span className="home-report-copy">
+              <span className="home-report-heading">
+                <strong>{title}</strong>
+                {shortReportDate && <time dateTime={reportDate}>{shortReportDate}</time>}
+              </span>
+              <small>{summaryText}</small>
+            </span>
+          </button>
+          {headerAction}
+        </div>
+        {pendingTasks.length > 0 && (
+          <div className="daily-report-tasks">
+            {pendingTasks.map(({ scope, item, message }) => (
+              <div key={scope} className="daily-report-task-item">
+                <div className="daily-report-task-row">
+                  <span className="daily-report-task-status">
+                    {platformLabels[scope]} · {labels[item.status]}
+                  </span>
+                  <div className="daily-report-task-actions">
+                    {item.task && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          trackDaily(item);
+                          openBackgroundTask(item.task!.runId);
+                        }}
+                      >
+                        查看进度
+                      </button>
+                    )}
+                    {['failed', 'waiting', 'weekly'].includes(item.status) && (
+                      <button type="button" disabled={submitting} onClick={() => void regenerate(scope)}>
+                        {submitting ? '提交中' : item.status === 'failed' ? '重试' : '手动诊断'}
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {!sharedNote && message && (
+                  <p className="daily-report-task-note" role="alert">
+                    {message}
+                  </p>
+                )}
+              </div>
+            ))}
+            {sharedNote && (
+              <p className="daily-report-task-note daily-report-task-note-shared" role="alert">
+                {sharedNote}
+              </p>
+            )}
           </div>
-          {(errors[scope] || item.error) && <p role="alert">{errors[scope] || item.error}</p>}
-        </div>;
-      })}
-    </div>}
+        )}
+      </div>
     <SheetContent className="daily-report-sheet" side="right" onCloseAutoFocus={event => { event.preventDefault(); coverRef.current?.focus(); }}>
       <SheetHeader>
         <SheetTitle>{platformLabels[currentScope]} · {title}</SheetTitle>
@@ -162,5 +211,6 @@ export default function DailyReportStack({ platform, platforms, period, refreshT
       </div>
       {!weekly && canManage && status && ['failed', 'success'].includes(status.status) && <div className="daily-report-sheet-footer"><Button variant="ghost" size="sm" disabled={submitting} onClick={() => void regenerate()}><RefreshCw size={14} />{submitting ? '提交中…' : status.status === 'failed' ? '重试诊断' : '重新生成'}</Button></div>}
     </SheetContent>
-  </Sheet>;
+  </Sheet>
+  );
 }
